@@ -16,6 +16,10 @@
     "cap:open": "npx cap open android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/cli": "^9.1.1",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/push-notifications": "^9.0.2",
     "drizzle-orm": "^0.38.4",
     "hono": "^4.7.5",
     "lucide-react": "^0.475.0",

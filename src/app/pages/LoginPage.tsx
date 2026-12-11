@@ -1,11 +1,14 @@
 import { Lock, Mail } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch, setStoredToken } from '../lib/api';
+import { initNativePushIfAvailable } from '../lib/nativePush';
 import type { AuthUser } from '../types';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const push = usePushNotifications();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -21,6 +24,18 @@ export function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       setStoredToken(res.token);
+
+      // Solicitar permisos de notificación al iniciar sesión (Android / iOS / Web)
+      if (res.user.role !== 'superadmin') {
+        initNativePushIfAvailable()
+          .then((isNative) => {
+            if (!isNative && push.supported) {
+              return push.subscribe({ role: 'admin' });
+            }
+          })
+          .catch(() => {});
+      }
+
       if (res.user.role === 'superadmin') navigate('/superadmin');
       else if (res.user.role === 'cook') navigate('/cocina');
       else if (res.user.role === 'waiter') navigate('/mesero');

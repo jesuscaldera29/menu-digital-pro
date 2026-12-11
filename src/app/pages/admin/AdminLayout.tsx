@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import type { AuthUser } from '../../types';
@@ -200,6 +201,7 @@ export function AdminLayout() {
       </header>
 
       <main className="mx-auto max-w-5xl p-4">
+        <PushAutoPrompt tenantSlug={tenant?.slug} />
         <Outlet />
       </main>
 

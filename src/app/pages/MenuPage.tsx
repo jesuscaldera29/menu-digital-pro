@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CartDrawer } from '../components/CartDrawer';
 import { ProductModal } from '../components/ProductModal';
+import { WelcomeHub } from '../components/WelcomeHub';
 import { useCart } from '../hooks/useCart';
 import { apiFetch, getTenantSlugFromLocation } from '../lib/api';
 import { formatCOP } from '../lib/format';
@@ -24,6 +25,7 @@ export function MenuPage() {
   const [search, setSearch] = useState('');
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
+  const [hubDismissed, setHubDismissed] = useState(false);
 
   const cart = useCart(tenant?.slug || slug || 'default');
 
@@ -75,6 +77,20 @@ export function MenuPage() {
   }
 
   const themeColor = tenant.themeColor || '#ea580c';
+  const showHub =
+    !hubDismissed &&
+    tenant.features?.welcomeHub &&
+    (tenant.welcomeConfig?.mode !== 'table_only' || Boolean(tableNumber));
+
+  if (showHub) {
+    return (
+      <WelcomeHub
+        tenant={tenant}
+        tableNumber={tableNumber}
+        onEnterMenu={() => setHubDismissed(true)}
+      />
+    );
+  }
 
   return (
     <div className="min-h-screen bg-stone-50 pb-28">

@@ -14,7 +14,7 @@ import {
 } from '../db/schema';
 import { getStoreOpenStatus } from '../lib/hours';
 import { resolveTenant } from '../lib/tenant';
-import type { Env, PaymentMethodConfig, TenantFeatures } from '../types';
+import type { Env, PaymentMethodConfig, TenantFeatures, WelcomeHubConfig } from '../types';
 
 const DEFAULT_FEATURES: TenantFeatures = {
   whatsappOrders: true,
@@ -24,6 +24,28 @@ const DEFAULT_FEATURES: TenantFeatures = {
   waiter: true,
   driver: true,
   cashier: true,
+  welcomeHub: true,
+};
+
+const DEFAULT_WELCOME_CONFIG: WelcomeHubConfig = {
+  mode: 'always',
+  subtitle: 'Elige una opción para comenzar',
+  showMenuBtn: true,
+  showCallWaiter: true,
+  showRequestBill: true,
+  showWifi: true,
+  wifiName: '',
+  wifiPassword: '',
+  showGoogleReview: true,
+  googleReviewUrl: '',
+  showSocials: true,
+  instagramUrl: '',
+  tiktokUrl: '',
+  facebookUrl: '',
+  showWhatsapp: true,
+  showLocation: true,
+  mapsLocationUrl: '',
+  showPromos: true,
 };
 import { createOrderSchema, validateCouponSchema } from '../validators/schemas';
 import { notifyTenantAdmins } from './push';
@@ -52,6 +74,10 @@ publicRoutes.get('/menu', async (c) => {
   const features = {
     ...DEFAULT_FEATURES,
     ...safeParseJson<Partial<TenantFeatures>>(tenant.featuresJson, {}),
+  };
+  const welcomeConfig = {
+    ...DEFAULT_WELCOME_CONFIG,
+    ...safeParseJson<Partial<WelcomeHubConfig>>(tenant.welcomeConfigJson, {}),
   };
 
   const cats = await db
@@ -160,6 +186,7 @@ publicRoutes.get('/menu', async (c) => {
       themeColor: tenant.themeColor,
       tableCount: tenant.tableCount,
       features,
+      welcomeConfig,
       paymentMethods,
       openStatus,
     },
@@ -474,4 +501,41 @@ publicRoutes.get('/orders/:token', async (c) => {
         }
       : null,
   });
+});
+
+// Llamar al mesero o pedir la cuenta desde QR de mesa / Hub
+publicRoutes.post('/table-alerts', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    tenantSlug?: string;
+    tableNumber?: string;
+    type?: 'call_waiter' | 'request_bill';
+    paymentNote?: string;
+  } | null;
+
+  const db = getDb(c.env.DB);
+  const tenant = await resolveTenant(c, db, body?.tenantSlug);
+  if (!tenant || !tenant.isActive) {
+    return c.json({ error: 'Negocio no encontrado' }, 404);
+  }
+
+  const mesa = body?.tableNumber?.trim() || 'Sin número';
+  const isBill = body?.type === 'request_bill';
+  const title = isBill ? `💵 Mesa ${mesa} pide la cuenta` : `🔔 Mesa ${mesa} llama al mesero`;
+  const msgBody = isBill
+    ? `Cliente solicita la cuenta${body?.paymentNote ? ` (${body.paymentNote})` : ''}`
+    : 'Un cliente en mesa solicita atención';
+
+  c.executionCtx.waitUntil(
+    notifyTenantAdmins(db, c.env, tenant.id, {
+      title,
+      body: msgBody,
+      url: '/mesero',
+      tag: `table-alert-${mesa}-${Date.now()}`,
+      icon: tenant.logoUrl || '/icons/icon-192.svg',
+      badge: '/icons/icon-192.svg',
+      requireInteraction: true,
+    }),
+  );
+
+  return c.json({ ok: true, message: title });
 });

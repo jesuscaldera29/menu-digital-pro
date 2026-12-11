@@ -2,7 +2,28 @@ import { Clock, CreditCard, Plus, Save, Tag, Trash2, Upload, X } from 'lucide-re
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
-import type { PaymentMethod } from '../../types';
+import type { PaymentMethod, WelcomeHubConfig } from '../../types';
+
+const DEFAULT_WELCOME: WelcomeHubConfig = {
+  mode: 'always',
+  subtitle: 'Elige una opción para comenzar',
+  showMenuBtn: true,
+  showCallWaiter: true,
+  showRequestBill: true,
+  showWifi: true,
+  wifiName: '',
+  wifiPassword: '',
+  showGoogleReview: true,
+  googleReviewUrl: '',
+  showSocials: true,
+  instagramUrl: '',
+  tiktokUrl: '',
+  facebookUrl: '',
+  showWhatsapp: true,
+  showLocation: true,
+  mapsLocationUrl: '',
+  showPromos: true,
+};
 
 interface CouponRow {
   id: string;
@@ -51,6 +72,7 @@ export function AdminSettingsPage() {
   });
   const [days, setDays] = useState(DEFAULT_DAYS);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [welcomeCfg, setWelcomeCfg] = useState<WelcomeHubConfig>(DEFAULT_WELCOME);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
   const [couponForm, setCouponForm] = useState({
     code: '',
@@ -77,6 +99,12 @@ export function AdminSettingsPage() {
       try {
         const pms = JSON.parse(String(t.paymentMethodsJson || '[]')) as PaymentMethod[];
         if (Array.isArray(pms) && pms.length) setPaymentMethods(pms);
+      } catch {
+        // ignore
+      }
+      try {
+        const wc = JSON.parse(String(t.welcomeConfigJson || '{}')) as Partial<WelcomeHubConfig>;
+        setWelcomeCfg({ ...DEFAULT_WELCOME, ...wc });
       } catch {
         // ignore
       }
@@ -129,6 +157,7 @@ export function AdminSettingsPage() {
             days,
           }),
           paymentMethodsJson: JSON.stringify(paymentMethods),
+          welcomeConfigJson: JSON.stringify(welcomeCfg),
         }),
       });
       setSavedMsg(true);
@@ -412,6 +441,104 @@ export function AdminSettingsPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </section>
+
+        {/* Pantalla de Bienvenida / Accesos Rápidos */}
+        <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-extrabold text-stone-900">
+                🏠 Pantalla de Bienvenida (Accesos Rápidos)
+              </h3>
+              <p className="text-xs text-stone-500">
+                Configura qué botones ve el cliente antes de entrar al menú (si el Superadmin activó
+                este módulo).
+              </p>
+            </div>
+            <select
+              value={welcomeCfg.mode}
+              onChange={(e) =>
+                setWelcomeCfg({ ...welcomeCfg, mode: e.target.value as 'always' | 'table_only' })
+              }
+              className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold"
+            >
+              <option value="always">Mostrar siempre al abrir el menú</option>
+              <option value="table_only">Solo al escanear QR de mesa (?mesa=X)</option>
+            </select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+            {[
+              { key: 'showMenuBtn', label: '🍽️ Ver Menú' },
+              { key: 'showCallWaiter', label: '🔔 Llamar Mesero' },
+              { key: 'showRequestBill', label: '💵 Pedir Cuenta' },
+              { key: 'showWifi', label: '📶 WiFi Local' },
+              { key: 'showGoogleReview', label: '⭐ Google Maps' },
+              { key: 'showSocials', label: '📱 Redes Sociales' },
+              { key: 'showWhatsapp', label: '💬 WhatsApp' },
+              { key: 'showLocation', label: '📍 Ubicación' },
+            ].map((item) => (
+              <label
+                key={item.key}
+                className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 font-semibold text-stone-700"
+              >
+                <input
+                  type="checkbox"
+                  checked={Boolean(welcomeCfg[item.key as keyof WelcomeHubConfig])}
+                  onChange={(e) =>
+                    setWelcomeCfg({ ...welcomeCfg, [item.key]: e.target.checked })
+                  }
+                  className="accent-orange-600"
+                />
+                {item.label}
+              </label>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              value={welcomeCfg.wifiName}
+              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, wifiName: e.target.value })}
+              placeholder="Nombre de red WiFi"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="text"
+              value={welcomeCfg.wifiPassword}
+              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, wifiPassword: e.target.value })}
+              placeholder="Contraseña WiFi"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="url"
+              value={welcomeCfg.googleReviewUrl}
+              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, googleReviewUrl: e.target.value })}
+              placeholder="Link de Google Maps para calificar"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="url"
+              value={welcomeCfg.mapsLocationUrl}
+              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, mapsLocationUrl: e.target.value })}
+              placeholder="Link de Google Maps (Cómo llegar)"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="url"
+              value={welcomeCfg.instagramUrl}
+              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, instagramUrl: e.target.value })}
+              placeholder="URL de Instagram"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
+            <input
+              type="url"
+              value={welcomeCfg.tiktokUrl}
+              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, tiktokUrl: e.target.value })}
+              placeholder="URL de TikTok"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
           </div>
         </section>
 

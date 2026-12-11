@@ -134,6 +134,11 @@ export function CartDrawer({
 
       const trackingPath = `/pedido/${res.order.trackingToken}`;
       const trackingUrl = `${window.location.origin}${trackingPath}`;
+      try {
+        localStorage.setItem(`mdp_last_tracking_${tenant.slug}`, res.order.trackingToken);
+      } catch {
+        // ignore
+      }
 
       if (tenant.features?.whatsappOrders && tenant.whatsappNumber) {
         const waUrl = buildWhatsAppUrl({

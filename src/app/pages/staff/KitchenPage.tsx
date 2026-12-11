@@ -1,6 +1,7 @@
 import { ChefHat, Check, Flame, LogOut, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { playNewOrderAlert } from '../../lib/sounds';
@@ -78,6 +79,7 @@ export function KitchenPage() {
       </header>
 
       <main className="mx-auto max-w-6xl">
+        <PushAutoPrompt />
         {loading ? (
           <p className="p-10 text-center text-stone-400">Cargando comandas...</p>
         ) : orders.length === 0 ? (

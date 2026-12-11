@@ -76,6 +76,28 @@ export interface TenantFeatures {
   waiter: boolean;
   driver: boolean;
   cashier: boolean;
+  welcomeHub: boolean;
+}
+
+export interface WelcomeHubConfig {
+  mode: 'always' | 'table_only';
+  subtitle: string;
+  showMenuBtn: boolean;
+  showCallWaiter: boolean;
+  showRequestBill: boolean;
+  showWifi: boolean;
+  wifiName: string;
+  wifiPassword: string;
+  showGoogleReview: boolean;
+  googleReviewUrl: string;
+  showSocials: boolean;
+  instagramUrl: string;
+  tiktokUrl: string;
+  facebookUrl: string;
+  showWhatsapp: boolean;
+  showLocation: boolean;
+  mapsLocationUrl: string;
+  showPromos: boolean;
 }
 
 export interface PublicTenant {
@@ -94,6 +116,7 @@ export interface PublicTenant {
   themeColor: string;
   tableCount: number;
   features: TenantFeatures;
+  welcomeConfig?: WelcomeHubConfig;
   paymentMethods: PaymentMethod[];
   openStatus: StoreOpenStatus;
 }

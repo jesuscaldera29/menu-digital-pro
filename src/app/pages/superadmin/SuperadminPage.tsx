@@ -12,9 +12,11 @@ interface TenantFeatures {
   waiter: boolean;
   driver: boolean;
   cashier: boolean;
+  welcomeHub: boolean;
 }
 
 const FEATURE_LABELS: Array<{ key: keyof TenantFeatures; label: string }> = [
+  { key: 'welcomeHub', label: '🏠 Hub Bienvenida' },
   { key: 'whatsappOrders', label: '💬 WhatsApp' },
   { key: 'liveTracking', label: '🔎 Tracking vivo' },
   { key: 'tableQr', label: '🍽️ QR Mesas' },
@@ -130,6 +132,7 @@ export function SuperadminPage() {
       waiter: true,
       driver: true,
       cashier: true,
+      welcomeHub: true,
     };
     if (!raw) return defaults;
     try {

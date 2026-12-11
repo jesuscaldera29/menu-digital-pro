@@ -1,6 +1,7 @@
 import { CheckCircle2, LogOut, MapPin, MessageCircle, Navigation, RefreshCw, Truck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 import type { OrderDTO } from '../../types';
@@ -93,6 +94,7 @@ export function DriverPage() {
       </header>
 
       <main className="mx-auto max-w-3xl space-y-3">
+        <PushAutoPrompt />
         {loading ? (
           <p className="p-8 text-center text-sm text-stone-500">Cargando domicilios...</p>
         ) : orders.length === 0 ? (

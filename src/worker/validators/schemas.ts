@@ -117,6 +117,7 @@ export const tenantSettingsSchema = z.object({
   tableCount: z.number().int().min(1).max(200).optional().default(10),
   businessHoursJson: z.string().optional(),
   paymentMethodsJson: z.string().optional(),
+  welcomeConfigJson: z.string().optional(),
 });
 
 export const superadminTenantSchema = z.object({

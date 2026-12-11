@@ -58,17 +58,22 @@ self.addEventListener('push', (event) => {
   }
 
   event.waitUntil(
-    self.registration.showNotification(data.title, {
-      body: data.body,
-      icon: data.icon || '/icons/icon-192.svg',
-      badge: data.badge || '/icons/icon-192.svg',
-      tag: data.tag || 'menu-digital-order',
-      renotify: true,
-      requireInteraction: data.requireInteraction ?? true,
-      vibrate: [300, 150, 300, 150, 400],
-      data: { url: data.url || '/admin/pedidos' },
-      actions: [{ action: 'open', title: 'Ver pedido' }],
-    }),
+    Promise.all([
+      self.registration.showNotification(data.title, {
+        body: data.body,
+        icon: data.icon || '/icons/icon-192.svg',
+        badge: data.badge || '/icons/icon-192.svg',
+        tag: data.tag || 'menu-digital-order',
+        renotify: true,
+        requireInteraction: data.requireInteraction ?? true,
+        vibrate: [300, 150, 300, 150, 400],
+        data: { url: data.url || '/admin/pedidos' },
+        actions: [{ action: 'open', title: 'Ver pedido' }],
+      }),
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
+        clients.forEach((client) => client.postMessage({ type: 'PUSH_RECEIVED', payload: data }));
+      }),
+    ]),
   );
 });
 

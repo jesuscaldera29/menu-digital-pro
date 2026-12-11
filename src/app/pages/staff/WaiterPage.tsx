@@ -1,6 +1,7 @@
 import { CheckCircle2, LogOut, Plus, RefreshCw, Utensils } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 import type { OrderDTO } from '../../types';
@@ -83,6 +84,7 @@ export function WaiterPage() {
       </header>
 
       <main className="mx-auto max-w-4xl space-y-6">
+        <PushAutoPrompt tenantSlug={tenant?.slug} />
         <section>
           <h2 className="mb-3 text-sm font-extrabold text-stone-900">
             Mapa de Mesas ({tableCount})

@@ -1,6 +1,7 @@
 import { Banknote, CheckCircle2, LogOut, RefreshCw, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
 import type { OrderDTO } from '../../types';
@@ -104,6 +105,7 @@ export function CashierPage() {
       </header>
 
       <main className="mx-auto max-w-5xl space-y-6">
+        <PushAutoPrompt />
         {summary && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100">
