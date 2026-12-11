@@ -16,6 +16,7 @@ export interface WhatsAppOrderParams {
   subtotal: number;
   deliveryFee: number;
   discountAmount: number;
+  tipAmount?: number;
   couponCode?: string;
   total: number;
 }
@@ -59,6 +60,9 @@ export function buildWhatsAppUrl(params: WhatsAppOrderParams): string {
   }
   if (params.deliveryType === 'delivery') {
     lines.push(`Domicilio: ${params.deliveryFee === 0 ? 'GRATIS' : formatCOP(params.deliveryFee)}`);
+  }
+  if (params.tipAmount && params.tipAmount > 0) {
+    lines.push(`Propina: ${formatCOP(params.tipAmount)}`);
   }
   lines.push(`*TOTAL: ${formatCOP(params.total)} COP*`, '', `🔎 *Seguimiento en vivo:* ${params.trackingUrl}`);
 

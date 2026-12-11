@@ -1,4 +1,4 @@
-import { Edit3, Layers, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Download, Edit3, FileSpreadsheet, Layers, Plus, Trash2, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
@@ -253,36 +253,100 @@ export function AdminCatalogPage() {
     loadCatalog();
   }
 
+  function exportCsv() {
+    const catMap = new Map(categories.map((c) => [c.id, c.name]));
+    const header = 'Nombre,Categoria,Precio,Descripcion,Imagen\n';
+    const rows = products
+      .map((p) => {
+        const vals = [
+          p.name,
+          catMap.get(p.categoryId) || 'General',
+          String(p.basePrice),
+          p.description || '',
+          p.imageUrl || '',
+        ].map((v) => `"${String(v).replace(/"/g, '""')}"`);
+        return vals.join(',');
+      })
+      .join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'catalogo-productos.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function importCsv(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((l) => l.trim());
+    if (lines.length < 2) return;
+    const rows = lines.slice(1).map((line) => {
+      const cols = line.split(',').map((c) => c.replace(/^"|"$/g, '').replace(/""/g, '"').trim());
+      return {
+        name: cols[0] || '',
+        category: cols[1] || 'General',
+        price: Number(cols[2]) || 0,
+        description: cols[3] || '',
+        imageUrl: cols[4] || '',
+      };
+    });
+    await apiFetch('/api/admin/products/import', {
+      method: 'POST',
+      body: JSON.stringify({ rows }),
+    });
+    loadCatalog();
+    e.target.value = '';
+  }
+
   if (loading) {
     return <div className="p-8 text-center text-sm text-stone-500">Cargando catálogo...</div>;
   }
 
   return (
     <div className="space-y-5">
-      {/* Tabs Productos / Acompañantes */}
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => setTab('products')}
-          className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
-            tab === 'products'
-              ? 'bg-stone-900 text-white'
-              : 'bg-white text-stone-600 ring-1 ring-stone-200'
-          }`}
-        >
-          Categorías y Productos ({products.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('extras')}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
-            tab === 'extras'
-              ? 'bg-stone-900 text-white'
-              : 'bg-white text-stone-600 ring-1 ring-stone-200'
-          }`}
-        >
-          <Layers className="h-3.5 w-3.5" /> Acompañantes y Límites ({extraGroups.length})
-        </button>
+      {/* Tabs Productos / Acompañantes + CSV */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setTab('products')}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'products'
+                ? 'bg-stone-900 text-white'
+                : 'bg-white text-stone-600 ring-1 ring-stone-200'
+            }`}
+          >
+            Categorías y Productos ({products.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('extras')}
+            className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition ${
+              tab === 'extras'
+                ? 'bg-stone-900 text-white'
+                : 'bg-white text-stone-600 ring-1 ring-stone-200'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" /> Acompañantes y Límites ({extraGroups.length})
+          </button>
+        </div>
+
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={exportCsv}
+            className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50"
+          >
+            <Download className="h-3.5 w-3.5" /> Exportar CSV
+          </button>
+          <label className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-white px-3 py-2 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-50">
+            <FileSpreadsheet className="h-3.5 w-3.5" /> Importar CSV
+            <input type="file" accept=".csv,text/csv" onChange={importCsv} className="hidden" />
+          </label>
+        </div>
       </div>
 
       {tab === 'products' ? (

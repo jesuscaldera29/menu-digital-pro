@@ -241,6 +241,7 @@ export const orders = sqliteTable(
     subtotal: integer('subtotal').notNull(),
     deliveryFee: integer('delivery_fee').notNull().default(0),
     discountAmount: integer('discount_amount').notNull().default(0),
+    tipAmount: integer('tip_amount').notNull().default(0),
     couponCode: text('coupon_code'),
     total: integer('total').notNull(),
     status: text('status').notNull().default('recibido'), // 'recibido' | 'en_preparacion' | 'en_camino' | 'entregado' | 'cancelado'

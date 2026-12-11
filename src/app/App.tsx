@@ -3,6 +3,8 @@ import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
 import { TrackingPage } from './pages/TrackingPage';
 import { AdminCatalogPage } from './pages/admin/AdminCatalogPage';
+import { AdminCustomersPage } from './pages/admin/AdminCustomersPage';
+import { AdminHomePage } from './pages/admin/AdminHomePage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
@@ -18,9 +20,11 @@ export function App() {
         <Route path="/login" element={<LoginPage />} />
 
         <Route path="/admin" element={<AdminLayout />}>
-          <Route index element={<Navigate to="/admin/pedidos" replace />} />
+          <Route index element={<Navigate to="/admin/resumen" replace />} />
+          <Route path="resumen" element={<AdminHomePage />} />
           <Route path="pedidos" element={<AdminOrdersPage />} />
           <Route path="catalogo" element={<AdminCatalogPage />} />
+          <Route path="clientes" element={<AdminCustomersPage />} />
           <Route path="ajustes" element={<AdminSettingsPage />} />
         </Route>
 

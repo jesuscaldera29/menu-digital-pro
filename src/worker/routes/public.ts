@@ -346,7 +346,8 @@ publicRoutes.post('/orders', async (c) => {
         ? 0
         : tenant.deliveryFee;
 
-  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
+  const tipAmount = Math.max(0, parsed.data.tipAmount || 0);
+  const total = Math.max(0, subtotal - discountAmount + deliveryFee + tipAmount);
   const orderId = crypto.randomUUID();
   const shortNum = Math.floor(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
   const orderNumber = `ORD-${shortNum}`;
@@ -366,6 +367,7 @@ publicRoutes.post('/orders', async (c) => {
     subtotal,
     deliveryFee,
     discountAmount,
+    tipAmount,
     couponCode: appliedCouponCode,
     total,
     status: 'recibido',
@@ -404,6 +406,7 @@ publicRoutes.post('/orders', async (c) => {
         subtotal,
         deliveryFee,
         discountAmount,
+        tipAmount,
         total,
         status: 'recibido',
       },

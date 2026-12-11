@@ -46,6 +46,152 @@ const STATUS_LABELS: Record<string, string> = {
   cancelado: 'Cancelado ❌',
 };
 
+// --- RESUMEN / KPIs ---
+adminRoutes.get('/stats', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  const allOrders = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.tenantId, tenantId))
+    .orderBy(desc(orders.createdAt))
+    .all();
+
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const validOrders = allOrders.filter((o) => o.status !== 'cancelado');
+  const todayOrders = validOrders.filter((o) => o.createdAt.startsWith(todayPrefix));
+  const pendingOrders = allOrders.filter((o) =>
+    ['recibido', 'en_preparacion', 'en_camino'].includes(o.status),
+  );
+
+  const salesToday = todayOrders.reduce((acc, o) => acc + o.total, 0);
+  const totalRevenue = validOrders.reduce((acc, o) => acc + o.total, 0);
+  const avgTicket = validOrders.length ? Math.round(totalRevenue / validOrders.length) : 0;
+
+  return c.json({
+    tenant: tenant
+      ? {
+          id: tenant.id,
+          slug: tenant.slug,
+          name: tenant.name,
+          customDomain: tenant.customDomain,
+        }
+      : null,
+    stats: {
+      ordersToday: todayOrders.length,
+      salesToday,
+      pendingCount: pendingOrders.length,
+      avgTicket,
+      totalOrders: validOrders.length,
+      totalRevenue,
+    },
+    recentOrders: allOrders.slice(0, 5),
+  });
+});
+
+// --- DIRECTORIO DE CLIENTES ---
+adminRoutes.get('/customers', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+
+  const allOrders = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.tenantId, tenantId))
+    .orderBy(desc(orders.createdAt))
+    .all();
+
+  const map = new Map<
+    string,
+    {
+      phone: string;
+      name: string;
+      ordersCount: number;
+      totalSpent: number;
+      lastOrderAt: string;
+      lastAddress: string;
+    }
+  >();
+
+  for (const o of allOrders) {
+    if (o.status === 'cancelado') continue;
+    const key = o.customerPhone.replace(/[^\d]/g, '') || o.customerPhone;
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, {
+        phone: o.customerPhone,
+        name: o.customerName,
+        ordersCount: 1,
+        totalSpent: o.total,
+        lastOrderAt: o.createdAt,
+        lastAddress: o.deliveryAddress || '',
+      });
+    } else {
+      prev.ordersCount += 1;
+      prev.totalSpent += o.total;
+    }
+  }
+
+  const customers = Array.from(map.values()).sort((a, b) => b.totalSpent - a.totalSpent);
+  return c.json({ customers });
+});
+
+// --- IMPORTAR PRODUCTOS CSV ---
+adminRoutes.post('/products/import', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = (await c.req.json().catch(() => null)) as {
+    rows?: Array<{ name: string; category: string; price: number; description?: string; imageUrl?: string }>;
+  } | null;
+
+  if (!body?.rows?.length) {
+    return c.json({ error: 'No hay filas válidas para importar' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const existingCats = await db.select().from(categories).where(eq(categories.tenantId, tenantId)).all();
+  const catMap = new Map(existingCats.map((cat) => [cat.name.toLowerCase().trim(), cat.id]));
+
+  let imported = 0;
+  for (const row of body.rows) {
+    if (!row.name?.trim()) continue;
+    const catName = (row.category || 'General').trim();
+    let catId = catMap.get(catName.toLowerCase());
+    if (!catId) {
+      catId = crypto.randomUUID();
+      await db.insert(categories).values({
+        id: catId,
+        tenantId,
+        name: catName,
+        slug: `${slugify(catName)}-${catId.slice(0, 4)}`,
+        sortOrder: catMap.size,
+        isActive: true,
+      });
+      catMap.set(catName.toLowerCase(), catId);
+    }
+
+    const prodId = crypto.randomUUID();
+    await db.insert(products).values({
+      id: prodId,
+      tenantId,
+      categoryId: catId,
+      name: row.name.trim(),
+      slug: `${slugify(row.name)}-${prodId.slice(0, 4)}`,
+      description: (row.description || '').trim(),
+      basePrice: Math.max(0, Math.round(Number(row.price) || 0)),
+      imageUrl: (row.imageUrl || '').trim(),
+      isAvailable: true,
+    });
+    imported += 1;
+  }
+
+  return c.json({ ok: true, imported }, 201);
+});
+
 // --- PEDIDOS ---
 adminRoutes.get('/orders', async (c) => {
   const tenantId = getEffectiveTenantId(c);

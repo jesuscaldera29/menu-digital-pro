@@ -1,4 +1,4 @@
-import { Clock, Search, ShoppingBag } from 'lucide-react';
+import { Clock, Search, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CartDrawer } from '../components/CartDrawer';
@@ -6,6 +6,7 @@ import { ProductModal } from '../components/ProductModal';
 import { useCart } from '../hooks/useCart';
 import { apiFetch, getTenantSlugFromLocation } from '../lib/api';
 import { formatCOP } from '../lib/format';
+import { playAddSound } from '../lib/sounds';
 import type { Category, Product, PublicTenant } from '../types';
 
 export function MenuPage() {
@@ -200,7 +201,41 @@ export function MenuPage() {
       </div>
 
       {/* Lista de Productos */}
-      <main className="mx-auto max-w-3xl px-4 pt-4">
+      <main className="mx-auto max-w-3xl space-y-5 px-4 pt-4">
+        {activeCategory === 'all' && !search.trim() && products.some((p) => p.isFeatured) && (
+          <section>
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-extrabold text-stone-900">
+              <Sparkles className="h-4 w-4 text-orange-500" /> Destacados
+            </h2>
+            <div className="no-scrollbar flex gap-3 overflow-x-auto pb-1">
+              {products
+                .filter((p) => p.isFeatured && p.isAvailable)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => setSelectedProduct(p)}
+                    className="w-40 shrink-0 overflow-hidden rounded-2xl bg-white text-left shadow-xs ring-1 ring-stone-100 transition hover:shadow-md"
+                  >
+                    {p.imageUrl ? (
+                      <img src={p.imageUrl} alt={p.name} className="h-24 w-full object-cover" />
+                    ) : (
+                      <div className="flex h-24 w-full items-center justify-center bg-stone-100 text-xs text-stone-400">
+                        Sin foto
+                      </div>
+                    )}
+                    <div className="p-2.5">
+                      <p className="truncate text-xs font-bold text-stone-900">{p.name}</p>
+                      <p style={{ color: themeColor }} className="mt-0.5 text-xs font-extrabold">
+                        {formatCOP(p.variants.length ? Math.min(...p.variants.map((v) => v.price)) : p.basePrice)}
+                      </p>
+                    </div>
+                  </button>
+                ))}
+            </div>
+          </section>
+        )}
+
         {filteredProducts.length === 0 ? (
           <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500 shadow-xs">
             No encontramos productos con ese filtro.
@@ -305,7 +340,10 @@ export function MenuPage() {
           product={selectedProduct}
           themeColor={themeColor}
           onClose={() => setSelectedProduct(null)}
-          onAdd={cart.addItem}
+          onAdd={(prod, variant, extras, qty, notes) => {
+            playAddSound();
+            cart.addItem(prod, variant, extras, qty, notes);
+          }}
         />
       )}
 

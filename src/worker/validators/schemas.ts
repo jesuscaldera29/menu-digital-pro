@@ -14,6 +14,7 @@ export const createOrderSchema = z.object({
   deliveryNotes: z.string().max(500).optional().default(''),
   paymentMethod: z.string().min(1).max(100),
   couponCode: z.string().max(40).optional(),
+  tipAmount: z.number().int().min(0).max(500000).optional().default(0),
   items: z
     .array(
       z.object({

@@ -3,9 +3,11 @@ import {
   BellRing,
   ClipboardList,
   ExternalLink,
+  LayoutDashboard,
   LogOut,
   Settings,
   ShieldCheck,
+  Users,
   UtensilsCrossed,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -121,6 +123,16 @@ export function AdminLayout() {
         {/* Navegación desktop */}
         <nav className="mx-auto hidden max-w-5xl gap-1 px-4 pb-2 sm:flex">
           <NavLink
+            to="/admin/resumen"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <LayoutDashboard className="h-4 w-4" /> Resumen & QR
+          </NavLink>
+          <NavLink
             to="/admin/pedidos"
             className={({ isActive }) =>
               `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
@@ -141,6 +153,16 @@ export function AdminLayout() {
             <UtensilsCrossed className="h-4 w-4" /> Catálogo
           </NavLink>
           <NavLink
+            to="/admin/clientes"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <Users className="h-4 w-4" /> Clientes
+          </NavLink>
+          <NavLink
             to="/admin/ajustes"
             className={({ isActive }) =>
               `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
@@ -158,36 +180,56 @@ export function AdminLayout() {
       </main>
 
       {/* Navegación móvil inferior */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-stone-200 bg-white sm:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-stone-200 bg-white sm:hidden">
         <NavLink
-          to="/admin/pedidos"
+          to="/admin/resumen"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold ${
+            `flex flex-col items-center gap-1 py-2 text-[10px] font-bold ${
               isActive ? 'text-orange-600' : 'text-stone-500'
             }`
           }
         >
-          <ClipboardList className="h-5 w-5" /> Pedidos
+          <LayoutDashboard className="h-4 w-4" /> Resumen
+        </NavLink>
+        <NavLink
+          to="/admin/pedidos"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-1 py-2 text-[10px] font-bold ${
+              isActive ? 'text-orange-600' : 'text-stone-500'
+            }`
+          }
+        >
+          <ClipboardList className="h-4 w-4" /> Pedidos
         </NavLink>
         <NavLink
           to="/admin/catalogo"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold ${
+            `flex flex-col items-center gap-1 py-2 text-[10px] font-bold ${
               isActive ? 'text-orange-600' : 'text-stone-500'
             }`
           }
         >
-          <UtensilsCrossed className="h-5 w-5" /> Catálogo
+          <UtensilsCrossed className="h-4 w-4" /> Catálogo
+        </NavLink>
+        <NavLink
+          to="/admin/clientes"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-1 py-2 text-[10px] font-bold ${
+              isActive ? 'text-orange-600' : 'text-stone-500'
+            }`
+          }
+        >
+          <Users className="h-4 w-4" /> Clientes
         </NavLink>
         <NavLink
           to="/admin/ajustes"
           className={({ isActive }) =>
-            `flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold ${
+            `flex flex-col items-center gap-1 py-2 text-[10px] font-bold ${
               isActive ? 'text-orange-600' : 'text-stone-500'
             }`
           }
         >
-          <Settings className="h-5 w-5" /> Ajustes
+          <Settings className="h-4 w-4" /> Ajustes
         </NavLink>
       </nav>
     </div>

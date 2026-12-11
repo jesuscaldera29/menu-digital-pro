@@ -38,6 +38,7 @@ export function CartDrawer({
     discountAmount: number;
   } | null>(null);
   const [couponError, setCouponError] = useState<string | null>(null);
+  const [tipPercent, setTipPercent] = useState<number>(0);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,7 +52,8 @@ export function CartDrawer({
         : tenant.deliveryFee;
 
   const discountAmount = appliedCoupon?.discountAmount ?? 0;
-  const total = Math.max(0, subtotal - discountAmount + deliveryFee);
+  const tipAmount = Math.round((subtotal * tipPercent) / 100);
+  const total = Math.max(0, subtotal - discountAmount + deliveryFee + tipAmount);
 
   async function handleValidateCoupon() {
     if (!couponInput.trim()) return;
@@ -112,6 +114,7 @@ export function CartDrawer({
           deliveryNotes,
           paymentMethod,
           couponCode: appliedCoupon?.code,
+          tipAmount,
           items: items.map((i) => ({
             productId: i.product.id,
             variantId: i.variant?.id,
@@ -141,6 +144,7 @@ export function CartDrawer({
           subtotal: res.order.subtotal,
           deliveryFee: res.order.deliveryFee,
           discountAmount: res.order.discountAmount,
+          tipAmount,
           couponCode: appliedCoupon?.code,
           total: res.order.total,
         });
@@ -324,6 +328,29 @@ export function CartDrawer({
                 {couponError && <p className="mt-1.5 text-xs text-red-600">{couponError}</p>}
               </div>
 
+              {/* Propina opcional */}
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-500">
+                  Propina voluntaria
+                </label>
+                <div className="grid grid-cols-4 gap-2">
+                  {[0, 5, 10, 15].map((pct) => (
+                    <button
+                      key={pct}
+                      type="button"
+                      onClick={() => setTipPercent(pct)}
+                      className={`rounded-xl border py-2 text-xs font-bold transition ${
+                        tipPercent === pct
+                          ? 'border-orange-500 bg-orange-50 text-orange-700'
+                          : 'border-stone-200 text-stone-600'
+                      }`}
+                    >
+                      {pct === 0 ? 'Sin propina' : `${pct}%`}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               {/* Método de pago */}
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-stone-500">
@@ -370,6 +397,12 @@ export function CartDrawer({
                   <div className="flex justify-between text-stone-600">
                     <span>Domicilio</span>
                     <span>{deliveryFee === 0 ? 'Gratis' : formatCOP(deliveryFee)}</span>
+                  </div>
+                )}
+                {tipAmount > 0 && (
+                  <div className="flex justify-between text-stone-600">
+                    <span>Propina ({tipPercent}%)</span>
+                    <span>{formatCOP(tipAmount)}</span>
                   </div>
                 )}
                 <div className="flex justify-between pt-1 text-base font-extrabold text-stone-900">

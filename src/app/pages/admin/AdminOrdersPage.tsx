@@ -1,7 +1,8 @@
-import { RefreshCw } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { RefreshCw, Volume2, VolumeX } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
+import { playNewOrderAlert } from '../../lib/sounds';
 import type { OrderDTO } from '../../types';
 
 const STATUS_BADGES: Record<OrderDTO['status'], { label: string; cls: string }> = {
@@ -17,6 +18,8 @@ export function AdminOrdersPage() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [dateFilter, setDateFilter] = useState('');
   const [loading, setLoading] = useState(true);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const knownIdsRef = useRef<Set<string> | null>(null);
 
   const loadOrders = useCallback(() => {
     const params = new URLSearchParams();
@@ -24,10 +27,19 @@ export function AdminOrdersPage() {
     if (dateFilter) params.set('date', dateFilter);
 
     apiFetch<{ orders: OrderDTO[] }>(`/api/admin/orders?${params.toString()}`)
-      .then((res) => setOrders(res.orders))
+      .then((res) => {
+        if (knownIdsRef.current !== null && soundEnabled) {
+          const hasNew = res.orders.some(
+            (o) => o.status === 'recibido' && !knownIdsRef.current!.has(o.id),
+          );
+          if (hasNew) playNewOrderAlert();
+        }
+        knownIdsRef.current = new Set(res.orders.map((o) => o.id));
+        setOrders(res.orders);
+      })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [statusFilter, dateFilter]);
+  }, [statusFilter, dateFilter, soundEnabled]);
 
   useEffect(() => {
     loadOrders();
@@ -67,6 +79,20 @@ export function AdminOrdersPage() {
             onChange={(e) => setDateFilter(e.target.value)}
             className="rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold"
           />
+
+          <button
+            type="button"
+            onClick={() => setSoundEnabled((s) => !s)}
+            title={soundEnabled ? 'Silenciar alerta' : 'Activar sonido de alerta'}
+            className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold ring-1 ${
+              soundEnabled
+                ? 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+                : 'bg-white text-stone-500 ring-stone-200'
+            }`}
+          >
+            {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+            {soundEnabled ? 'Sonido' : 'Mute'}
+          </button>
 
           <button
             type="button"
