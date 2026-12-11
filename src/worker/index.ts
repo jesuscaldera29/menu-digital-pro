@@ -20,7 +20,7 @@ app.onError((err, c) => {
       method: c.req.method,
     }),
   );
-  return c.json({ error: 'Error interno del servidor' }, 500);
+  return c.json({ error: err.message || 'Error interno del servidor' }, 500);
 });
 
 app.get('/api/health', (c) => {

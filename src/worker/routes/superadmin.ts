@@ -62,43 +62,72 @@ superadminRoutes.post('/tenants', async (c) => {
   }
 
   const db = getDb(c.env.DB);
-  const tenantId = crypto.randomUUID();
+  const cleanSlug = parsed.data.slug.toLowerCase().trim();
   const cleanDomain = parsed.data.customDomain?.trim().toLowerCase() || null;
+  const cleanEmail = parsed.data.ownerEmail?.toLowerCase().trim();
 
-  await db.insert(tenants).values({
-    id: tenantId,
-    slug: parsed.data.slug.toLowerCase().trim(),
-    customDomain: cleanDomain,
-    name: parsed.data.name.trim(),
-    whatsappNumber: parsed.data.whatsappNumber.trim(),
-    plan: parsed.data.plan,
-    isActive: parsed.data.isActive,
-  });
-
-  // Categoría inicial por defecto para que el negocio empiece listo
-  await db.insert(categories).values({
-    id: crypto.randomUUID(),
-    tenantId,
-    name: 'Recomendados',
-    slug: 'recomendados',
-    sortOrder: 0,
-    isActive: true,
-  });
-
-  if (parsed.data.ownerEmail && parsed.data.ownerPassword) {
-    const passwordHash = await hashPassword(parsed.data.ownerPassword);
-    await db.insert(users).values({
-      id: crypto.randomUUID(),
-      tenantId,
-      email: parsed.data.ownerEmail.toLowerCase().trim(),
-      passwordHash,
-      name: parsed.data.ownerName?.trim() || parsed.data.name.trim(),
-      role: 'owner',
-      isActive: true,
-    });
+  const existingTenant = await db
+    .select({ id: tenants.id })
+    .from(tenants)
+    .where(eq(tenants.slug, cleanSlug))
+    .get();
+  if (existingTenant) {
+    return c.json({ error: `Ya existe un negocio con el slug "${cleanSlug}"` }, 400);
   }
 
-  return c.json({ id: tenantId, slug: parsed.data.slug }, 201);
+  if (cleanEmail) {
+    const existingUser = await db
+      .select({ id: users.id })
+      .from(users)
+      .where(eq(users.email, cleanEmail))
+      .get();
+    if (existingUser) {
+      return c.json({ error: `Ya existe un usuario con el correo "${cleanEmail}"` }, 400);
+    }
+  }
+
+  const tenantId = crypto.randomUUID();
+
+  try {
+    await db.insert(tenants).values({
+      id: tenantId,
+      slug: cleanSlug,
+      customDomain: cleanDomain,
+      name: parsed.data.name.trim(),
+      whatsappNumber: parsed.data.whatsappNumber.trim(),
+      plan: parsed.data.plan,
+      isActive: parsed.data.isActive,
+    });
+
+    // Categoría inicial por defecto para que el negocio empiece listo
+    await db.insert(categories).values({
+      id: crypto.randomUUID(),
+      tenantId,
+      name: 'Recomendados',
+      slug: 'recomendados',
+      sortOrder: 0,
+      isActive: true,
+    });
+
+    if (cleanEmail && parsed.data.ownerPassword) {
+      const passwordHash = await hashPassword(parsed.data.ownerPassword);
+      await db.insert(users).values({
+        id: crypto.randomUUID(),
+        tenantId,
+        email: cleanEmail,
+        passwordHash,
+        name: parsed.data.ownerName?.trim() || parsed.data.name.trim(),
+        role: 'owner',
+        isActive: true,
+      });
+    }
+  } catch (err) {
+    await db.delete(tenants).where(eq(tenants.id, tenantId)).catch(() => {});
+    const msg = err instanceof Error ? err.message : 'Error creando negocio';
+    return c.json({ error: msg }, 500);
+  }
+
+  return c.json({ id: tenantId, slug: cleanSlug }, 201);
 });
 
 superadminRoutes.patch('/tenants/:id', async (c) => {
