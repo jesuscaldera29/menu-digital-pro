@@ -7,7 +7,6 @@ compatibility_flags = ["nodejs_compat"]
 directory = "./dist"
 binding = "ASSETS"
 not_found_handling = "single-page-application"
-run_worker_first = ["/api/*", "/media/*"]
 
 [observability]
 enabled = true
@@ -18,7 +17,7 @@ enabled = true
 [[d1_databases]]
 binding = "DB"
 database_name = "menu-digital-pro-db"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "e67cd50c-d42a-4037-9a73-11c0499b6e07"
 migrations_dir = "drizzle"
 
 [[r2_buckets]]
