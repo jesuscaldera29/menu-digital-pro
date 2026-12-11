@@ -32,6 +32,7 @@ interface StatsResponse {
 export function AdminHomePage() {
   const [data, setData] = useState<StatsResponse | null>(null);
   const [copied, setCopied] = useState(false);
+  const [qrTable, setQrTable] = useState<string>('');
 
   useEffect(() => {
     apiFetch<StatsResponse>('/api/admin/stats')
@@ -47,8 +48,10 @@ export function AdminHomePage() {
     ? `https://${data.tenant.customDomain}`
     : `${window.location.origin}/m/${data.tenant?.slug || 'demo'}`;
 
+  const qrTargetUrl = qrTable ? `${publicUrl}?mesa=${encodeURIComponent(qrTable)}` : publicUrl;
+
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(
-    publicUrl,
+    qrTargetUrl,
   )}`;
 
   function copyLink() {
@@ -161,8 +164,21 @@ export function AdminHomePage() {
 
         <div className="flex flex-col items-center justify-center rounded-2xl bg-white p-5 text-center shadow-xs ring-1 ring-stone-100">
           <p className="flex items-center gap-1.5 text-sm font-extrabold text-stone-900">
-            <QrCode className="h-4 w-4 text-orange-600" /> Código QR del Menú
+            <QrCode className="h-4 w-4 text-orange-600" />{' '}
+            {qrTable ? `QR Mesa ${qrTable}` : 'Código QR del Menú'}
           </p>
+          <select
+            value={qrTable}
+            onChange={(e) => setQrTable(e.target.value)}
+            className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold"
+          >
+            <option value="">QR General (Sin mesa)</option>
+            {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={String(n)}>
+                Mesa {n}
+              </option>
+            ))}
+          </select>
           <img
             src={qrImageUrl}
             alt="QR del Menú"
@@ -171,7 +187,7 @@ export function AdminHomePage() {
           <div className="mt-3 flex gap-2">
             <a
               href={qrImageUrl}
-              download={`qr-${data.tenant?.slug || 'menu'}.png`}
+              download={`qr-${data.tenant?.slug || 'menu'}${qrTable ? `-mesa-${qrTable}` : ''}.png`}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center gap-1 rounded-xl bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-200"

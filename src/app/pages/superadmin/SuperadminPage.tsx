@@ -4,6 +4,26 @@ import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 
+interface TenantFeatures {
+  whatsappOrders: boolean;
+  liveTracking: boolean;
+  tableQr: boolean;
+  kds: boolean;
+  waiter: boolean;
+  driver: boolean;
+  cashier: boolean;
+}
+
+const FEATURE_LABELS: Array<{ key: keyof TenantFeatures; label: string }> = [
+  { key: 'whatsappOrders', label: '💬 WhatsApp' },
+  { key: 'liveTracking', label: '🔎 Tracking vivo' },
+  { key: 'tableQr', label: '🍽️ QR Mesas' },
+  { key: 'kds', label: '🍳 Cocina KDS' },
+  { key: 'waiter', label: '📝 Meseros' },
+  { key: 'driver', label: '🛵 Repartidor' },
+  { key: 'cashier', label: '💵 Caja/Cobro' },
+];
+
 interface TenantRow {
   id: string;
   slug: string;
@@ -12,6 +32,8 @@ interface TenantRow {
   whatsappNumber: string;
   plan: string;
   isActive: boolean;
+  tableCount?: number;
+  featuresJson?: string;
   ordersCount: number;
   revenueCop: number;
 }
@@ -95,6 +117,34 @@ export function SuperadminPage() {
     await apiFetch(`/api/superadmin/tenants/${t.id}`, {
       method: 'PATCH',
       body: JSON.stringify({ isActive: !t.isActive }),
+    });
+    loadAll();
+  }
+
+  function parseFeatures(raw?: string): TenantFeatures {
+    const defaults: TenantFeatures = {
+      whatsappOrders: true,
+      liveTracking: true,
+      tableQr: true,
+      kds: true,
+      waiter: true,
+      driver: true,
+      cashier: true,
+    };
+    if (!raw) return defaults;
+    try {
+      return { ...defaults, ...JSON.parse(raw) };
+    } catch {
+      return defaults;
+    }
+  }
+
+  async function toggleFeature(t: TenantRow, key: keyof TenantFeatures) {
+    const current = parseFeatures(t.featuresJson);
+    const updated = { ...current, [key]: !current[key] };
+    await apiFetch(`/api/superadmin/tenants/${t.id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ featuresJson: JSON.stringify(updated) }),
     });
     loadAll();
   }
@@ -257,6 +307,26 @@ export function SuperadminPage() {
                   >
                     Configurar dominio
                   </button>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {FEATURE_LABELS.map(({ key, label }) => {
+                    const enabled = parseFeatures(t.featuresJson)[key];
+                    return (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() => toggleFeature(t, key)}
+                        className={`rounded-lg px-2 py-1 text-[11px] font-bold transition ${
+                          enabled
+                            ? 'bg-orange-50 text-orange-700 ring-1 ring-orange-200'
+                            : 'bg-stone-100 text-stone-400 line-through'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    );
+                  })}
                 </div>
 
                 <div className="mt-3 flex items-center justify-between text-xs text-stone-600">

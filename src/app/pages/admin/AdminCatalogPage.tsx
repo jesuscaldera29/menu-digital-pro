@@ -25,6 +25,7 @@ export function AdminCatalogPage() {
   const [tab, setTab] = useState<'products' | 'extras'>('products');
 
   const [newCatName, setNewCatName] = useState('');
+  const [newCatIcon, setNewCatIcon] = useState('🍽️');
 
   // Producto (Crear / Editar)
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
@@ -112,9 +113,16 @@ export function AdminCatalogPage() {
     if (!newCatName.trim()) return;
     await apiFetch('/api/admin/categories', {
       method: 'POST',
-      body: JSON.stringify({ name: newCatName.trim() }),
+      body: JSON.stringify({ name: newCatName.trim(), icon: newCatIcon.trim() || '🍽️' }),
     });
     setNewCatName('');
+    setNewCatIcon('🍽️');
+    loadCatalog();
+  }
+
+  async function deleteCategory(id: string) {
+    if (!confirm('¿Eliminar esta categoría y sus productos?')) return;
+    await apiFetch(`/api/admin/categories/${id}`, { method: 'DELETE' });
     loadCatalog();
   }
 
@@ -357,6 +365,14 @@ export function AdminCatalogPage() {
             <form onSubmit={handleAddCategory} className="mt-3 flex gap-2">
               <input
                 type="text"
+                value={newCatIcon}
+                onChange={(e) => setNewCatIcon(e.target.value)}
+                placeholder="🍔"
+                className="w-14 rounded-xl border border-stone-200 px-2 py-2 text-center text-sm"
+                title="Ícono o emoji"
+              />
+              <input
+                type="text"
                 value={newCatName}
                 onChange={(e) => setNewCatName(e.target.value)}
                 placeholder="Nueva categoría (ej. Hamburguesas)"
@@ -373,9 +389,18 @@ export function AdminCatalogPage() {
               {categories.map((cat) => (
                 <span
                   key={cat.id}
-                  className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700"
+                  className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700"
                 >
-                  {cat.name}
+                  <span>{cat.icon || '🍽️'}</span>
+                  <span>{cat.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => deleteCategory(cat.id)}
+                    className="ml-0.5 text-stone-400 hover:text-red-600"
+                    title="Eliminar categoría"
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
                 </span>
               ))}
             </div>

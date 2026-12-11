@@ -8,6 +8,7 @@ import type { CartItem, PublicTenant } from '../types';
 
 interface Props {
   tenant: PublicTenant;
+  tableNumber?: string;
   items: CartItem[];
   subtotal: number;
   onUpdateQty: (cartKey: string, delta: number) => void;
@@ -17,6 +18,7 @@ interface Props {
 
 export function CartDrawer({
   tenant,
+  tableNumber: initialTable,
   items,
   subtotal,
   onUpdateQty,
@@ -24,9 +26,13 @@ export function CartDrawer({
   onClose,
 }: Props) {
   const navigate = useNavigate();
-  const [customerName, setCustomerName] = useState('');
+  const [customerName, setCustomerName] = useState(initialTable ? `Mesa ${initialTable}` : '');
   const [customerPhone, setCustomerPhone] = useState('');
-  const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup'>('delivery');
+  const [deliveryType, setDeliveryType] = useState<'delivery' | 'pickup' | 'table'>(
+    initialTable ? 'table' : 'delivery',
+  );
+  const [tableNumber, setTableNumber] = useState(initialTable || '1');
+  const [orderDone, setOrderDone] = useState<{ orderNumber: string } | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState(
@@ -45,7 +51,7 @@ export function CartDrawer({
   const selectedPaymentObj = tenant.paymentMethods.find((m) => m.label === paymentMethod);
 
   const deliveryFee =
-    deliveryType === 'pickup'
+    deliveryType === 'pickup' || deliveryType === 'table'
       ? 0
       : tenant.freeDeliveryFrom !== null && subtotal >= tenant.freeDeliveryFrom
         ? 0
@@ -82,7 +88,7 @@ export function CartDrawer({
     e.preventDefault();
     setError(null);
 
-    if (!customerName.trim() || !customerPhone.trim()) {
+    if (!customerName.trim() || (deliveryType !== 'table' && !customerPhone.trim())) {
       setError('Ingresa tu nombre y número de celular.');
       return;
     }
@@ -110,6 +116,7 @@ export function CartDrawer({
           customerName,
           customerPhone,
           deliveryType,
+          tableNumber: deliveryType === 'table' ? tableNumber : undefined,
           deliveryAddress,
           deliveryNotes,
           paymentMethod,
@@ -128,7 +135,7 @@ export function CartDrawer({
       const trackingPath = `/pedido/${res.order.trackingToken}`;
       const trackingUrl = `${window.location.origin}${trackingPath}`;
 
-      if (tenant.whatsappNumber) {
+      if (tenant.features?.whatsappOrders && tenant.whatsappNumber) {
         const waUrl = buildWhatsAppUrl({
           businessName: tenant.name,
           whatsappNumber: tenant.whatsappNumber,
@@ -137,6 +144,7 @@ export function CartDrawer({
           customerName,
           customerPhone,
           deliveryType,
+          tableNumber: deliveryType === 'table' ? tableNumber : undefined,
           deliveryAddress,
           deliveryNotes,
           paymentMethod,
@@ -152,8 +160,12 @@ export function CartDrawer({
       }
 
       onClearCart();
-      onClose();
-      navigate(trackingPath);
+      if (tenant.features?.liveTracking !== false) {
+        onClose();
+        navigate(trackingPath);
+      } else {
+        setOrderDone({ orderNumber: res.order.orderNumber });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos registrar el pedido');
     } finally {
@@ -177,7 +189,27 @@ export function CartDrawer({
           </button>
         </div>
 
-        {items.length === 0 ? (
+        {orderDone ? (
+          <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
+            <CheckCircle2 className="mb-3 h-14 w-14 text-emerald-500" />
+            <h3 className="text-xl font-extrabold text-stone-900">
+              ¡Pedido {orderDone.orderNumber} recibido!
+            </h3>
+            <p className="mt-2 text-sm text-stone-500">
+              Tu pedido ya fue enviado a cocina. ¡Gracias por tu compra!
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setOrderDone(null);
+                onClose();
+              }}
+              className="mt-6 rounded-xl bg-stone-900 px-6 py-2.5 text-sm font-bold text-white"
+            >
+              Seguir viendo el menú
+            </button>
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
             <ShoppingBag className="mb-3 h-12 w-12 text-stone-300" />
             <p className="font-semibold text-stone-700">Tu carrito está vacío</p>
@@ -236,33 +268,56 @@ export function CartDrawer({
               </div>
 
               {/* Tipo de entrega */}
-              <div className="grid grid-cols-2 gap-2">
+              <div className={`grid gap-2 ${tenant.features?.tableQr ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <button
                   type="button"
                   onClick={() => setDeliveryType('delivery')}
-                  className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition ${
                     deliveryType === 'delivery'
                       ? 'border-orange-500 bg-orange-50 text-orange-700'
                       : 'border-stone-200 text-stone-600'
                   }`}
                 >
-                  <MapPin className="h-4 w-4" /> Domicilio
+                  <MapPin className="h-3.5 w-3.5" /> Domicilio
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeliveryType('pickup')}
-                  className={`flex items-center justify-center gap-2 rounded-xl border py-2.5 text-sm font-semibold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition ${
                     deliveryType === 'pickup'
                       ? 'border-orange-500 bg-orange-50 text-orange-700'
                       : 'border-stone-200 text-stone-600'
                   }`}
                 >
-                  <Store className="h-4 w-4" /> Recoger
+                  <Store className="h-3.5 w-3.5" /> Recoger
                 </button>
+                {tenant.features?.tableQr && (
+                  <button
+                    type="button"
+                    onClick={() => setDeliveryType('table')}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border py-2.5 text-xs font-semibold transition ${
+                      deliveryType === 'table'
+                        ? 'border-orange-500 bg-orange-50 text-orange-700'
+                        : 'border-stone-200 text-stone-600'
+                    }`}
+                  >
+                    🍽️ En mesa
+                  </button>
+                )}
               </div>
 
               {/* Datos del cliente */}
               <div className="space-y-3">
+                {deliveryType === 'table' && (
+                  <input
+                    type="text"
+                    required
+                    value={tableNumber}
+                    onChange={(e) => setTableNumber(e.target.value)}
+                    placeholder="Número de mesa (ej. 4)"
+                    className="w-full rounded-xl border border-orange-300 bg-orange-50/40 px-3.5 py-2.5 text-sm font-bold focus:border-orange-500 focus:outline-none"
+                  />
+                )}
                 <input
                   type="text"
                   required
@@ -273,10 +328,14 @@ export function CartDrawer({
                 />
                 <input
                   type="tel"
-                  required
+                  required={deliveryType !== 'table'}
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
-                  placeholder="Tu celular / WhatsApp (ej. 3001234567)"
+                  placeholder={
+                    deliveryType === 'table'
+                      ? 'Tu celular (opcional)'
+                      : 'Tu celular / WhatsApp (ej. 3001234567)'
+                  }
                   className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
                 />
                 {deliveryType === 'delivery' && (
@@ -421,7 +480,9 @@ export function CartDrawer({
                   ? 'Negocio cerrado'
                   : submitting
                     ? 'Registrando pedido...'
-                    : `Confirmar y enviar por WhatsApp • ${formatCOP(total)}`}
+                    : tenant.features?.whatsappOrders && tenant.whatsappNumber
+                      ? `Confirmar y enviar por WhatsApp • ${formatCOP(total)}`
+                      : `Confirmar pedido • ${formatCOP(total)}`}
               </button>
             </div>
           </form>

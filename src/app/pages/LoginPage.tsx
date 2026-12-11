@@ -21,11 +21,12 @@ export function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       setStoredToken(res.token);
-      if (res.user.role === 'superadmin') {
-        navigate('/superadmin');
-      } else {
-        navigate('/admin/pedidos');
-      }
+      if (res.user.role === 'superadmin') navigate('/superadmin');
+      else if (res.user.role === 'cook') navigate('/cocina');
+      else if (res.user.role === 'waiter') navigate('/mesero');
+      else if (res.user.role === 'driver') navigate('/repartidor');
+      else if (res.user.role === 'cashier') navigate('/caja');
+      else navigate('/admin/resumen');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
     } finally {

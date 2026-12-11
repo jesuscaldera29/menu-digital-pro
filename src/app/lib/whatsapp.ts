@@ -8,7 +8,8 @@ export interface WhatsAppOrderParams {
   trackingUrl: string;
   customerName: string;
   customerPhone: string;
-  deliveryType: 'delivery' | 'pickup';
+  deliveryType: 'delivery' | 'pickup' | 'table';
+  tableNumber?: string;
   deliveryAddress: string;
   deliveryNotes: string;
   paymentMethod: string;
@@ -30,8 +31,14 @@ export function buildWhatsAppUrl(params: WhatsAppOrderParams): string {
     `Negocio: *${params.businessName}*`,
     '',
     `👤 *Cliente:* ${params.customerName}`,
-    `📱 *Teléfono:* ${params.customerPhone}`,
-    `🚚 *Entrega:* ${params.deliveryType === 'delivery' ? 'Domicilio' : 'Recoge en tienda'}`,
+    ...(params.customerPhone ? [`📱 *Teléfono:* ${params.customerPhone}`] : []),
+    `🚚 *Entrega:* ${
+      params.deliveryType === 'table'
+        ? `Mesa ${params.tableNumber || ''}`
+        : params.deliveryType === 'delivery'
+          ? 'Domicilio'
+          : 'Recoge en tienda'
+    }`,
   ];
 
   if (params.deliveryType === 'delivery' && params.deliveryAddress) {

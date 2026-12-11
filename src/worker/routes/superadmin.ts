@@ -97,6 +97,8 @@ superadminRoutes.post('/tenants', async (c) => {
       whatsappNumber: parsed.data.whatsappNumber.trim(),
       plan: parsed.data.plan,
       isActive: parsed.data.isActive,
+      tableCount: parsed.data.tableCount,
+      ...(parsed.data.featuresJson ? { featuresJson: parsed.data.featuresJson } : {}),
     });
 
     // Categoría inicial por defecto para que el negocio empiece listo
@@ -150,6 +152,8 @@ superadminRoutes.patch('/tenants/:id', async (c) => {
   }
   if (parsed.data.plan !== undefined) updateData.plan = parsed.data.plan;
   if (parsed.data.isActive !== undefined) updateData.isActive = parsed.data.isActive;
+  if (parsed.data.tableCount !== undefined) updateData.tableCount = parsed.data.tableCount;
+  if (parsed.data.featuresJson !== undefined) updateData.featuresJson = parsed.data.featuresJson;
 
   await db.update(tenants).set(updateData).where(eq(tenants.id, id));
   return c.json({ ok: true });

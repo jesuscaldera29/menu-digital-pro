@@ -7,9 +7,10 @@ export const loginSchema = z.object({
 
 export const createOrderSchema = z.object({
   tenantSlug: z.string().optional(),
-  customerName: z.string().min(2).max(100),
-  customerPhone: z.string().min(7).max(30),
-  deliveryType: z.enum(['delivery', 'pickup']),
+  customerName: z.string().min(1).max(100),
+  customerPhone: z.string().max(30).optional().default(''),
+  deliveryType: z.enum(['delivery', 'pickup', 'table']),
+  tableNumber: z.string().max(20).optional(),
   deliveryAddress: z.string().max(300).optional().default(''),
   deliveryNotes: z.string().max(500).optional().default(''),
   paymentMethod: z.string().min(1).max(100),
@@ -37,6 +38,7 @@ export const validateCouponSchema = z.object({
 export const categorySchema = z.object({
   name: z.string().min(1).max(80),
   slug: z.string().min(1).max(80).optional(),
+  icon: z.string().max(16).optional().default('🍽️'),
   description: z.string().max(300).optional().default(''),
   imageUrl: z.string().optional().default(''),
   sortOrder: z.number().int().optional().default(0),
@@ -112,6 +114,7 @@ export const tenantSettingsSchema = z.object({
   freeDeliveryFrom: z.number().int().min(0).nullable().optional(),
   minOrderAmount: z.number().int().min(0).optional().default(0),
   themeColor: z.string().max(20).optional().default('#ea580c'),
+  tableCount: z.number().int().min(1).max(200).optional().default(10),
   businessHoursJson: z.string().optional(),
   paymentMethodsJson: z.string().optional(),
 });
@@ -127,9 +130,25 @@ export const superadminTenantSchema = z.object({
   whatsappNumber: z.string().max(30).optional().default(''),
   plan: z.enum(['free', 'pro', 'enterprise']).optional().default('pro'),
   isActive: z.boolean().optional().default(true),
+  tableCount: z.number().int().min(1).max(200).optional().default(10),
+  featuresJson: z.string().optional(),
   ownerName: z.string().min(2).max(80).optional(),
   ownerEmail: z.string().email().optional(),
   ownerPassword: z.string().min(6).optional(),
+});
+
+export const staffSchema = z.object({
+  name: z.string().min(2).max(100),
+  email: z.string().email(),
+  password: z.string().min(4).optional(),
+  role: z.enum(['manager', 'cashier', 'cook', 'waiter', 'driver']),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const payOrderSchema = z.object({
+  paymentMethod: z.string().min(1).max(100),
+  paidAmount: z.number().int().min(0),
+  markDelivered: z.boolean().optional().default(false),
 });
 
 export const pushSubscribeSchema = z.object({

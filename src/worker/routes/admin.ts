@@ -12,14 +12,24 @@ import {
   products,
   productVariants,
   tenants,
+  users,
 } from '../db/schema';
-import { getEffectiveTenantId, requireAdmin, requireAuth, type AppVariables } from '../middleware/auth';
+import { hashPassword } from '../lib/auth';
+import {
+  getEffectiveTenantId,
+  requireAdmin,
+  requireAuth,
+  requireStaff,
+  type AppVariables,
+} from '../middleware/auth';
 import type { Env } from '../types';
 import {
   categorySchema,
   couponSchema,
   extraGroupSchema,
+  payOrderSchema,
   productSchema,
+  staffSchema,
   tenantSettingsSchema,
   updateOrderStatusSchema,
 } from '../validators/schemas';
@@ -27,7 +37,7 @@ import { notifyOrderCustomer } from './push';
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
-adminRoutes.use('*', requireAuth, requireAdmin);
+adminRoutes.use('*', requireAuth, requireStaff);
 
 function slugify(str: string): string {
   return str
@@ -278,6 +288,156 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
   return c.json({ ok: true, status: parsed.data.status });
 });
 
+// --- CAJA / COBRO ---
+adminRoutes.post('/orders/:id/pay', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const orderId = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = payOrderSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos de cobro inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const existing = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId)))
+    .get();
+  if (!existing) return c.json({ error: 'Pedido no encontrado' }, 404);
+
+  const now = new Date().toISOString();
+  await db
+    .update(orders)
+    .set({
+      paymentStatus: 'paid',
+      paymentMethod: parsed.data.paymentMethod,
+      paidAmount: parsed.data.paidAmount,
+      paidAt: now,
+      updatedAt: now,
+      ...(parsed.data.markDelivered ? { status: 'entregado' } : {}),
+    })
+    .where(eq(orders.id, orderId));
+
+  return c.json({ ok: true });
+});
+
+adminRoutes.get('/cashier/summary', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+
+  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const allToday = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.tenantId, tenantId), gte(orders.createdAt, `${todayPrefix} 00:00:00`)))
+    .orderBy(desc(orders.createdAt))
+    .all();
+
+  const paidToday = allToday.filter((o) => o.paymentStatus === 'paid');
+  const pendingToday = allToday.filter(
+    (o) => o.paymentStatus !== 'paid' && o.status !== 'cancelado',
+  );
+
+  const byMethod: Record<string, number> = {};
+  for (const o of paidToday) {
+    byMethod[o.paymentMethod] = (byMethod[o.paymentMethod] || 0) + o.total;
+  }
+
+  return c.json({
+    totalCollected: paidToday.reduce((acc, o) => acc + o.total, 0),
+    paidCount: paidToday.length,
+    pendingAmount: pendingToday.reduce((acc, o) => acc + o.total, 0),
+    pendingCount: pendingToday.length,
+    byMethod,
+  });
+});
+
+// --- PERSONAL / ROLES ---
+adminRoutes.get('/staff', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+  const list = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      role: users.role,
+      isActive: users.isActive,
+      createdAt: users.createdAt,
+    })
+    .from(users)
+    .where(eq(users.tenantId, tenantId))
+    .all();
+  return c.json({ staff: list });
+});
+
+adminRoutes.post('/staff', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = staffSchema.safeParse(body);
+  if (!parsed.success || !parsed.data.password) {
+    return c.json({ error: 'Nombre, correo, rol y contraseña (mín 4) son requeridos' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const email = parsed.data.email.toLowerCase().trim();
+  const exists = await db.select({ id: users.id }).from(users).where(eq(users.email, email)).get();
+  if (exists) return c.json({ error: 'Ya existe un usuario con ese correo' }, 400);
+
+  const id = crypto.randomUUID();
+  const passwordHash = await hashPassword(parsed.data.password);
+  await db.insert(users).values({
+    id,
+    tenantId,
+    name: parsed.data.name.trim(),
+    email,
+    passwordHash,
+    role: parsed.data.role,
+    isActive: parsed.data.isActive,
+  });
+  return c.json({ id }, 201);
+});
+
+adminRoutes.patch('/staff/:id', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = staffSchema.partial().safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const updateData: Record<string, unknown> = {};
+  if (parsed.data.name !== undefined) updateData.name = parsed.data.name.trim();
+  if (parsed.data.role !== undefined) updateData.role = parsed.data.role;
+  if (parsed.data.isActive !== undefined) updateData.isActive = parsed.data.isActive;
+  if (parsed.data.password) {
+    updateData.passwordHash = await hashPassword(parsed.data.password);
+  }
+
+  await db
+    .update(users)
+    .set(updateData)
+    .where(and(eq(users.id, id), eq(users.tenantId, tenantId)));
+  return c.json({ ok: true });
+});
+
+adminRoutes.delete('/staff/:id', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
+  const user = c.get('user');
+  if (id === user.sub) return c.json({ error: 'No puedes eliminar tu propio usuario' }, 400);
+  const db = getDb(c.env.DB);
+  await db.delete(users).where(and(eq(users.id, id), eq(users.tenantId, tenantId)));
+  return c.json({ ok: true });
+});
+
 // --- CATÁLOGO ---
 adminRoutes.get('/catalog', async (c) => {
   const tenantId = getEffectiveTenantId(c);
@@ -347,6 +507,7 @@ adminRoutes.post('/categories', async (c) => {
     tenantId,
     name: parsed.data.name,
     slug,
+    icon: parsed.data.icon,
     description: parsed.data.description,
     imageUrl: parsed.data.imageUrl,
     sortOrder: parsed.data.sortOrder,
@@ -651,7 +812,7 @@ adminRoutes.get('/settings', async (c) => {
   return c.json({ tenant });
 });
 
-adminRoutes.put('/settings', async (c) => {
+adminRoutes.put('/settings', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const body = await c.req.json().catch(() => null);

@@ -22,6 +22,22 @@ export async function requireAuth(
   await next();
 }
 
+export async function requireStaff(
+  c: Context<{ Bindings: Env; Variables: AppVariables }>,
+  next: Next,
+) {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'No autenticado' }, 401);
+  if (user.role === 'superadmin') {
+    await next();
+    return;
+  }
+  if (!user.tenantId) {
+    return c.json({ error: 'Usuario sin negocio asignado' }, 403);
+  }
+  await next();
+}
+
 export async function requireAdmin(
   c: Context<{ Bindings: Env; Variables: AppVariables }>,
   next: Next,
@@ -34,8 +50,8 @@ export async function requireAdmin(
     return;
   }
 
-  if (!user.tenantId) {
-    return c.json({ error: 'Usuario sin negocio asignado' }, 403);
+  if (!user.tenantId || !['owner', 'manager'].includes(user.role)) {
+    return c.json({ error: 'Acceso solo para administradores del negocio' }, 403);
   }
 
   await next();

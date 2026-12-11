@@ -14,7 +14,17 @@ import {
 } from '../db/schema';
 import { getStoreOpenStatus } from '../lib/hours';
 import { resolveTenant } from '../lib/tenant';
-import type { Env, PaymentMethodConfig } from '../types';
+import type { Env, PaymentMethodConfig, TenantFeatures } from '../types';
+
+const DEFAULT_FEATURES: TenantFeatures = {
+  whatsappOrders: true,
+  liveTracking: true,
+  tableQr: true,
+  kds: true,
+  waiter: true,
+  driver: true,
+  cashier: true,
+};
 import { createOrderSchema, validateCouponSchema } from '../validators/schemas';
 import { notifyTenantAdmins } from './push';
 
@@ -39,6 +49,10 @@ publicRoutes.get('/menu', async (c) => {
   const paymentMethods = safeParseJson<PaymentMethodConfig[]>(tenant.paymentMethodsJson, []).filter(
     (m) => m.active,
   );
+  const features = {
+    ...DEFAULT_FEATURES,
+    ...safeParseJson<Partial<TenantFeatures>>(tenant.featuresJson, {}),
+  };
 
   const cats = await db
     .select()
@@ -144,6 +158,8 @@ publicRoutes.get('/menu', async (c) => {
       freeDeliveryFrom: tenant.freeDeliveryFrom,
       minOrderAmount: tenant.minOrderAmount,
       themeColor: tenant.themeColor,
+      tableCount: tenant.tableCount,
+      features,
       paymentMethods,
       openStatus,
     },
@@ -340,7 +356,7 @@ publicRoutes.post('/orders', async (c) => {
   }
 
   const deliveryFee =
-    parsed.data.deliveryType === 'pickup'
+    parsed.data.deliveryType === 'pickup' || parsed.data.deliveryType === 'table'
       ? 0
       : tenant.freeDeliveryFrom !== null && subtotal >= tenant.freeDeliveryFrom
         ? 0
@@ -361,9 +377,11 @@ publicRoutes.post('/orders', async (c) => {
     customerName: parsed.data.customerName.trim(),
     customerPhone: parsed.data.customerPhone.trim(),
     deliveryType: parsed.data.deliveryType,
+    tableNumber: parsed.data.tableNumber?.trim() || null,
     deliveryAddress: parsed.data.deliveryAddress.trim(),
     deliveryNotes: parsed.data.deliveryNotes.trim(),
     paymentMethod: parsed.data.paymentMethod,
+    paymentStatus: 'pending',
     subtotal,
     deliveryFee,
     discountAmount,

@@ -46,6 +46,7 @@ export interface Category {
   id: string;
   name: string;
   slug: string;
+  icon?: string;
   description: string;
   imageUrl: string;
   sortOrder: number;
@@ -67,6 +68,16 @@ export interface StoreOpenStatus {
   todayClose?: string;
 }
 
+export interface TenantFeatures {
+  whatsappOrders: boolean;
+  liveTracking: boolean;
+  tableQr: boolean;
+  kds: boolean;
+  waiter: boolean;
+  driver: boolean;
+  cashier: boolean;
+}
+
 export interface PublicTenant {
   id: string;
   slug: string;
@@ -81,6 +92,8 @@ export interface PublicTenant {
   freeDeliveryFrom: number | null;
   minOrderAmount: number;
   themeColor: string;
+  tableCount: number;
+  features: TenantFeatures;
   paymentMethods: PaymentMethod[];
   openStatus: StoreOpenStatus;
 }
@@ -112,13 +125,17 @@ export interface OrderDTO {
   trackingToken: string;
   customerName: string;
   customerPhone: string;
-  deliveryType: 'delivery' | 'pickup';
+  deliveryType: 'delivery' | 'pickup' | 'table';
+  tableNumber?: string | null;
   deliveryAddress: string;
   deliveryNotes: string;
   paymentMethod: string;
+  paymentStatus?: 'pending' | 'paid';
+  paidAmount?: number | null;
   subtotal: number;
   deliveryFee: number;
   discountAmount: number;
+  tipAmount?: number;
   couponCode: string | null;
   total: number;
   status: 'recibido' | 'en_preparacion' | 'en_camino' | 'entregado' | 'cancelado';
@@ -130,6 +147,6 @@ export interface AuthUser {
   id: string;
   email: string;
   name: string;
-  role: 'superadmin' | 'owner' | 'manager';
+  role: 'superadmin' | 'owner' | 'manager' | 'cashier' | 'cook' | 'waiter' | 'driver';
   tenantId: string | null;
 }

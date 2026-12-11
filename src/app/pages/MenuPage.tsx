@@ -12,6 +12,7 @@ import type { Category, Product, PublicTenant } from '../types';
 export function MenuPage() {
   const { slug: paramSlug } = useParams<{ slug?: string }>();
   const slug = paramSlug || getTenantSlugFromLocation();
+  const tableNumber = new URLSearchParams(window.location.search).get('mesa') || undefined;
 
   const [tenant, setTenant] = useState<PublicTenant | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -139,9 +140,17 @@ export function MenuPage() {
               </span>
             )}
 
-            {tenant.deliveryFee > 0 && (
+            {tenant.deliveryFee > 0 && !tableNumber && (
               <span className="rounded-full bg-stone-100 px-2.5 py-1 text-stone-600">
                 Domicilio: {formatCOP(tenant.deliveryFee)}
+              </span>
+            )}
+            {tableNumber && (
+              <span
+                style={{ backgroundColor: `${themeColor}18`, color: themeColor }}
+                className="rounded-full px-3 py-1 font-extrabold"
+              >
+                🍽️ Mesa {tableNumber}
               </span>
             )}
           </div>
@@ -193,6 +202,7 @@ export function MenuPage() {
                     : 'bg-white text-stone-600 ring-1 ring-stone-200'
                 }`}
               >
+                {cat.icon ? `${cat.icon} ` : ''}
                 {cat.name}
               </button>
             ))}
@@ -350,6 +360,7 @@ export function MenuPage() {
       {cartOpen && (
         <CartDrawer
           tenant={tenant}
+          tableNumber={tableNumber}
           items={cart.items}
           subtotal={cart.subtotal}
           onUpdateQty={cart.updateQuantity}

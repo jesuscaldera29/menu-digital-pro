@@ -55,6 +55,20 @@ export const tenants = sqliteTable(
         ]),
       ),
     themeColor: text('theme_color').notNull().default('#ea580c'),
+    tableCount: integer('table_count').notNull().default(10),
+    featuresJson: text('features_json')
+      .notNull()
+      .default(
+        JSON.stringify({
+          whatsappOrders: true,
+          liveTracking: true,
+          tableQr: true,
+          kds: true,
+          waiter: true,
+          driver: true,
+          cashier: true,
+        }),
+      ),
     plan: text('plan').notNull().default('pro'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at')
@@ -93,6 +107,7 @@ export const categories = sqliteTable(
       .references(() => tenants.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     slug: text('slug').notNull(),
+    icon: text('icon').default('🍽️'),
     description: text('description').default(''),
     imageUrl: text('image_url').default(''),
     sortOrder: integer('sort_order').notNull().default(0),
@@ -119,6 +134,7 @@ export const products = sqliteTable(
       .references(() => categories.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     slug: text('slug').notNull(),
+    icon: text('icon').default('🍽️'),
     description: text('description').default(''),
     basePrice: integer('base_price').notNull(), // COP entero
     compareAtPrice: integer('compare_at_price'),
@@ -234,10 +250,14 @@ export const orders = sqliteTable(
     trackingToken: text('tracking_token').notNull().unique(),
     customerName: text('customer_name').notNull(),
     customerPhone: text('customer_phone').notNull(),
-    deliveryType: text('delivery_type').notNull().default('delivery'), // 'delivery' | 'pickup'
+    deliveryType: text('delivery_type').notNull().default('delivery'), // 'delivery' | 'pickup' | 'table'
+    tableNumber: text('table_number'),
     deliveryAddress: text('delivery_address').default(''),
     deliveryNotes: text('delivery_notes').default(''),
     paymentMethod: text('payment_method').notNull(),
+    paymentStatus: text('payment_status').notNull().default('pending'), // 'pending' | 'paid'
+    paidAmount: integer('paid_amount'),
+    paidAt: text('paid_at'),
     subtotal: integer('subtotal').notNull(),
     deliveryFee: integer('delivery_fee').notNull().default(0),
     discountAmount: integer('discount_amount').notNull().default(0),

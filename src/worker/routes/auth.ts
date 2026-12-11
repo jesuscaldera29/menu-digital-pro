@@ -10,7 +10,7 @@ import {
   verifyPassword,
 } from '../lib/auth';
 import { requireAuth, type AppVariables } from '../middleware/auth';
-import type { Env } from '../types';
+import type { AuthPayload, Env } from '../types';
 import { loginSchema } from '../validators/schemas';
 
 export const authRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
@@ -59,7 +59,7 @@ authRoutes.post('/login', async (c) => {
     return c.json({ error: 'Credenciales incorrectas' }, 401);
   }
 
-  const role = user.role as 'superadmin' | 'owner' | 'manager';
+  const role = user.role as AuthPayload['role'];
   const token = await signToken(
     {
       sub: user.id,

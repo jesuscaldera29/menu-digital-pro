@@ -8,6 +8,11 @@ import { AdminHomePage } from './pages/admin/AdminHomePage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
+import { AdminStaffPage } from './pages/admin/AdminStaffPage';
+import { CashierPage } from './pages/staff/CashierPage';
+import { DriverPage } from './pages/staff/DriverPage';
+import { KitchenPage } from './pages/staff/KitchenPage';
+import { WaiterPage } from './pages/staff/WaiterPage';
 import { SuperadminPage } from './pages/superadmin/SuperadminPage';
 
 export function App() {
@@ -25,8 +30,14 @@ export function App() {
           <Route path="pedidos" element={<AdminOrdersPage />} />
           <Route path="catalogo" element={<AdminCatalogPage />} />
           <Route path="clientes" element={<AdminCustomersPage />} />
+          <Route path="personal" element={<AdminStaffPage />} />
           <Route path="ajustes" element={<AdminSettingsPage />} />
         </Route>
+
+        <Route path="/cocina" element={<KitchenPage />} />
+        <Route path="/mesero" element={<WaiterPage />} />
+        <Route path="/repartidor" element={<DriverPage />} />
+        <Route path="/caja" element={<CashierPage />} />
 
         <Route path="/superadmin" element={<SuperadminPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />

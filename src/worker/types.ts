@@ -14,9 +14,19 @@ export interface AuthPayload {
   sub: string;
   email: string;
   name: string;
-  role: 'superadmin' | 'owner' | 'manager';
+  role: 'superadmin' | 'owner' | 'manager' | 'cashier' | 'cook' | 'waiter' | 'driver';
   tenantId: string | null;
   exp: number;
+}
+
+export interface TenantFeatures {
+  whatsappOrders: boolean;
+  liveTracking: boolean;
+  tableQr: boolean;
+  kds: boolean;
+  waiter: boolean;
+  driver: boolean;
+  cashier: boolean;
 }
 
 export interface BusinessDayHours {

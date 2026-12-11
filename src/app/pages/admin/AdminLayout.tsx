@@ -163,6 +163,16 @@ export function AdminLayout() {
             <Users className="h-4 w-4" /> Clientes
           </NavLink>
           <NavLink
+            to="/admin/personal"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <ShieldCheck className="h-4 w-4" /> Personal
+          </NavLink>
+          <NavLink
             to="/admin/ajustes"
             className={({ isActive }) =>
               `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
@@ -170,8 +180,22 @@ export function AdminLayout() {
               }`
             }
           >
-            <Settings className="h-4 w-4" /> Negocio y Cupones
+            <Settings className="h-4 w-4" /> Ajustes
           </NavLink>
+          <div className="ml-auto flex items-center gap-1">
+            <Link to="/caja" className="rounded-lg bg-emerald-50 px-2.5 py-1.5 text-[11px] font-bold text-emerald-700">
+              💵 Caja
+            </Link>
+            <Link to="/cocina" className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-[11px] font-bold text-stone-700">
+              🍳 Cocina
+            </Link>
+            <Link to="/mesero" className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-[11px] font-bold text-stone-700">
+              📝 Mesas
+            </Link>
+            <Link to="/repartidor" className="rounded-lg bg-stone-100 px-2.5 py-1.5 text-[11px] font-bold text-stone-700">
+              🛵 Reparto
+            </Link>
+          </div>
         </nav>
       </header>
 
