@@ -401,6 +401,49 @@ adminRoutes.post('/extra-groups', async (c) => {
   return c.json({ id }, 201);
 });
 
+adminRoutes.patch('/extra-groups/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = extraGroupSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const existing = await db
+    .select()
+    .from(extraGroups)
+    .where(and(eq(extraGroups.id, id), eq(extraGroups.tenantId, tenantId)))
+    .get();
+  if (!existing) return c.json({ error: 'Grupo no encontrado' }, 404);
+
+  await db
+    .update(extraGroups)
+    .set({
+      name: parsed.data.name,
+      minSelect: parsed.data.minSelect,
+      maxSelect: parsed.data.maxSelect ?? null,
+      isRequired: parsed.data.isRequired,
+    })
+    .where(eq(extraGroups.id, id));
+
+  await db.delete(extras).where(eq(extras.groupId, id));
+  if (parsed.data.extras.length) {
+    await db.insert(extras).values(
+      parsed.data.extras.map((ex, idx) => ({
+        id: ex.id || crypto.randomUUID(),
+        groupId: id,
+        name: ex.name,
+        price: ex.price,
+        isAvailable: ex.isAvailable,
+        sortOrder: idx,
+      })),
+    );
+  }
+
+  return c.json({ ok: true });
+});
+
 adminRoutes.delete('/extra-groups/:id', async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
