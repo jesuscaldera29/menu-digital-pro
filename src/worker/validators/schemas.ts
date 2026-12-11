@@ -1,0 +1,145 @@
+import { z } from 'zod';
+
+export const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(4),
+});
+
+export const createOrderSchema = z.object({
+  tenantSlug: z.string().optional(),
+  customerName: z.string().min(2).max(100),
+  customerPhone: z.string().min(7).max(30),
+  deliveryType: z.enum(['delivery', 'pickup']),
+  deliveryAddress: z.string().max(300).optional().default(''),
+  deliveryNotes: z.string().max(500).optional().default(''),
+  paymentMethod: z.string().min(1).max(100),
+  couponCode: z.string().max(40).optional(),
+  items: z
+    .array(
+      z.object({
+        productId: z.string().min(1),
+        variantId: z.string().optional(),
+        extraIds: z.array(z.string()).optional().default([]),
+        quantity: z.number().int().min(1).max(99),
+        itemNotes: z.string().max(250).optional().default(''),
+      }),
+    )
+    .min(1),
+});
+
+export const validateCouponSchema = z.object({
+  tenantSlug: z.string().optional(),
+  code: z.string().min(1).max(40),
+  subtotal: z.number().int().min(0),
+});
+
+export const categorySchema = z.object({
+  name: z.string().min(1).max(80),
+  slug: z.string().min(1).max(80).optional(),
+  description: z.string().max(300).optional().default(''),
+  imageUrl: z.string().optional().default(''),
+  sortOrder: z.number().int().optional().default(0),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const productSchema = z.object({
+  categoryId: z.string().min(1),
+  name: z.string().min(1).max(120),
+  slug: z.string().min(1).max(120).optional(),
+  description: z.string().max(600).optional().default(''),
+  basePrice: z.number().int().min(0),
+  compareAtPrice: z.number().int().min(0).nullable().optional(),
+  imageUrl: z.string().optional().default(''),
+  r2Key: z.string().nullable().optional(),
+  isAvailable: z.boolean().optional().default(true),
+  isFeatured: z.boolean().optional().default(false),
+  sortOrder: z.number().int().optional().default(0),
+  variants: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        name: z.string().min(1).max(60),
+        price: z.number().int().min(0),
+        isDefault: z.boolean().optional().default(false),
+        isAvailable: z.boolean().optional().default(true),
+      }),
+    )
+    .optional()
+    .default([]),
+  extraGroupIds: z.array(z.string()).optional().default([]),
+});
+
+export const extraGroupSchema = z.object({
+  name: z.string().min(1).max(80),
+  minSelect: z.number().int().min(0).optional().default(0),
+  maxSelect: z.number().int().min(1).nullable().optional(),
+  isRequired: z.boolean().optional().default(false),
+  extras: z
+    .array(
+      z.object({
+        id: z.string().optional(),
+        name: z.string().min(1).max(80),
+        price: z.number().int().min(0),
+        isAvailable: z.boolean().optional().default(true),
+      }),
+    )
+    .optional()
+    .default([]),
+});
+
+export const couponSchema = z.object({
+  code: z.string().min(2).max(40),
+  discountType: z.enum(['percent', 'fixed']),
+  discountValue: z.number().int().min(1),
+  minOrderAmount: z.number().int().min(0).optional().default(0),
+  maxUses: z.number().int().min(1).nullable().optional(),
+  expiresAt: z.string().nullable().optional(),
+  isActive: z.boolean().optional().default(true),
+});
+
+export const updateOrderStatusSchema = z.object({
+  status: z.enum(['recibido', 'en_preparacion', 'en_camino', 'entregado', 'cancelado']),
+});
+
+export const tenantSettingsSchema = z.object({
+  name: z.string().min(2).max(120),
+  tagline: z.string().max(200).optional().default(''),
+  logoUrl: z.string().optional().default(''),
+  bannerUrl: z.string().optional().default(''),
+  whatsappNumber: z.string().max(30).optional().default(''),
+  deliveryFee: z.number().int().min(0).optional().default(0),
+  freeDeliveryFrom: z.number().int().min(0).nullable().optional(),
+  minOrderAmount: z.number().int().min(0).optional().default(0),
+  themeColor: z.string().max(20).optional().default('#ea580c'),
+  businessHoursJson: z.string().optional(),
+  paymentMethodsJson: z.string().optional(),
+});
+
+export const superadminTenantSchema = z.object({
+  name: z.string().min(2).max(120),
+  slug: z
+    .string()
+    .min(2)
+    .max(60)
+    .regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones'),
+  customDomain: z.string().max(150).nullable().optional(),
+  whatsappNumber: z.string().max(30).optional().default(''),
+  plan: z.enum(['free', 'pro', 'enterprise']).optional().default('pro'),
+  isActive: z.boolean().optional().default(true),
+  ownerName: z.string().min(2).max(80).optional(),
+  ownerEmail: z.string().email().optional(),
+  ownerPassword: z.string().min(6).optional(),
+});
+
+export const pushSubscribeSchema = z.object({
+  tenantSlug: z.string().optional(),
+  role: z.enum(['admin', 'customer']).default('customer'),
+  orderId: z.string().optional(),
+  subscription: z.object({
+    endpoint: z.string().url(),
+    keys: z.object({
+      p256dh: z.string().min(1),
+      auth: z.string().min(1),
+    }),
+  }),
+});

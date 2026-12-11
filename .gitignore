@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build & Wrangler
+dist/
+.wrangler/
+.dev.vars
+*.tsbuildinfo
+
+# Environment & Secrets
+.env
+.env.*
+
+# Android / Capacitor build artifacts
+android/app/build/
+android/.gradle/
+android/local.properties
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log

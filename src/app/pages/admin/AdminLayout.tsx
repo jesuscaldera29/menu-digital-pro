@@ -1,0 +1,195 @@
+import {
+  Bell,
+  BellRing,
+  ClipboardList,
+  ExternalLink,
+  LogOut,
+  Settings,
+  ShieldCheck,
+  UtensilsCrossed,
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { usePushNotifications } from '../../hooks/usePushNotifications';
+import { apiFetch, setStoredToken } from '../../lib/api';
+import type { AuthUser } from '../../types';
+
+export function AdminLayout() {
+  const navigate = useNavigate();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [tenant, setTenant] = useState<{ id: string; slug: string; name: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const push = usePushNotifications();
+
+  useEffect(() => {
+    apiFetch<{ user: AuthUser; tenant: typeof tenant }>('/api/auth/me')
+      .then((res) => {
+        setUser(res.user);
+        setTenant(res.tenant);
+      })
+      .catch(() => {
+        navigate('/login');
+      })
+      .finally(() => setLoading(false));
+  }, [navigate]);
+
+  async function handleLogout() {
+    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    setStoredToken(null);
+    navigate('/login');
+  }
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-50">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-stone-50 pb-20 sm:pb-8">
+      <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center justify-between px-4 py-3">
+          <div>
+            <p className="text-sm font-extrabold text-stone-900">
+              {tenant?.name || 'Panel Admin'}
+            </p>
+            <p className="text-xs text-stone-500">{user?.email}</p>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {push.supported && (
+              <button
+                type="button"
+                disabled={push.loading}
+                onClick={() => push.subscribe({ role: 'admin', tenantSlug: tenant?.slug })}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  push.subscribed
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                    : 'bg-orange-600 text-white shadow-xs hover:bg-orange-700'
+                }`}
+              >
+                {push.subscribed ? (
+                  <>
+                    <BellRing className="h-3.5 w-3.5" /> Alertas activas
+                  </>
+                ) : (
+                  <>
+                    <Bell className="h-3.5 w-3.5" /> Activar Push
+                  </>
+                )}
+              </button>
+            )}
+
+            {tenant?.slug && (
+              <Link
+                to={`/m/${tenant.slug}`}
+                target="_blank"
+                className="hidden items-center gap-1 rounded-xl bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-200 sm:inline-flex"
+              >
+                Ver menú <ExternalLink className="h-3.5 w-3.5" />
+              </Link>
+            )}
+
+            {user?.role === 'superadmin' && (
+              <Link
+                to="/superadmin"
+                className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3 py-1.5 text-xs font-bold text-white"
+              >
+                <ShieldCheck className="h-3.5 w-3.5" /> Superadmin
+              </Link>
+            )}
+
+            <button
+              type="button"
+              onClick={handleLogout}
+              title="Cerrar sesión"
+              className="rounded-xl p-2 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {push.error && (
+          <div className="bg-red-50 px-4 py-1.5 text-center text-xs text-red-700">
+            {push.error}
+          </div>
+        )}
+
+        {/* Navegación desktop */}
+        <nav className="mx-auto hidden max-w-5xl gap-1 px-4 pb-2 sm:flex">
+          <NavLink
+            to="/admin/pedidos"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <ClipboardList className="h-4 w-4" /> Pedidos
+          </NavLink>
+          <NavLink
+            to="/admin/catalogo"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <UtensilsCrossed className="h-4 w-4" /> Catálogo
+          </NavLink>
+          <NavLink
+            to="/admin/ajustes"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <Settings className="h-4 w-4" /> Negocio y Cupones
+          </NavLink>
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-5xl p-4">
+        <Outlet />
+      </main>
+
+      {/* Navegación móvil inferior */}
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t border-stone-200 bg-white sm:hidden">
+        <NavLink
+          to="/admin/pedidos"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold ${
+              isActive ? 'text-orange-600' : 'text-stone-500'
+            }`
+          }
+        >
+          <ClipboardList className="h-5 w-5" /> Pedidos
+        </NavLink>
+        <NavLink
+          to="/admin/catalogo"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold ${
+              isActive ? 'text-orange-600' : 'text-stone-500'
+            }`
+          }
+        >
+          <UtensilsCrossed className="h-5 w-5" /> Catálogo
+        </NavLink>
+        <NavLink
+          to="/admin/ajustes"
+          className={({ isActive }) =>
+            `flex flex-col items-center gap-1 py-2.5 text-[11px] font-bold ${
+              isActive ? 'text-orange-600' : 'text-stone-500'
+            }`
+          }
+        >
+          <Settings className="h-5 w-5" /> Ajustes
+        </NavLink>
+      </nav>
+    </div>
+  );
+}

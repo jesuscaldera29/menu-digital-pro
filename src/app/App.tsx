@@ -1,0 +1,32 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { LoginPage } from './pages/LoginPage';
+import { MenuPage } from './pages/MenuPage';
+import { TrackingPage } from './pages/TrackingPage';
+import { AdminCatalogPage } from './pages/admin/AdminCatalogPage';
+import { AdminLayout } from './pages/admin/AdminLayout';
+import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
+import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
+import { SuperadminPage } from './pages/superadmin/SuperadminPage';
+
+export function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<MenuPage />} />
+        <Route path="/m/:slug" element={<MenuPage />} />
+        <Route path="/pedido/:token" element={<TrackingPage />} />
+        <Route path="/login" element={<LoginPage />} />
+
+        <Route path="/admin" element={<AdminLayout />}>
+          <Route index element={<Navigate to="/admin/pedidos" replace />} />
+          <Route path="pedidos" element={<AdminOrdersPage />} />
+          <Route path="catalogo" element={<AdminCatalogPage />} />
+          <Route path="ajustes" element={<AdminSettingsPage />} />
+        </Route>
+
+        <Route path="/superadmin" element={<SuperadminPage />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
+}

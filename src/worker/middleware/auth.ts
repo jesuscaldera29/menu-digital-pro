@@ -1,0 +1,61 @@
+import type { Context, Next } from 'hono';
+import { extractToken, verifyToken } from '../lib/auth';
+import type { AuthPayload, Env } from '../types';
+
+export type AppVariables = {
+  user: AuthPayload;
+};
+
+export async function requireAuth(
+  c: Context<{ Bindings: Env; Variables: AppVariables }>,
+  next: Next,
+) {
+  const token = extractToken(c);
+  if (!token) {
+    return c.json({ error: 'No autenticado' }, 401);
+  }
+  const payload = await verifyToken(token, c.env);
+  if (!payload) {
+    return c.json({ error: 'Sesión expirada o inválida' }, 401);
+  }
+  c.set('user', payload);
+  await next();
+}
+
+export async function requireAdmin(
+  c: Context<{ Bindings: Env; Variables: AppVariables }>,
+  next: Next,
+) {
+  const user = c.get('user');
+  if (!user) return c.json({ error: 'No autenticado' }, 401);
+
+  if (user.role === 'superadmin') {
+    await next();
+    return;
+  }
+
+  if (!user.tenantId) {
+    return c.json({ error: 'Usuario sin negocio asignado' }, 403);
+  }
+
+  await next();
+}
+
+export async function requireSuperadmin(
+  c: Context<{ Bindings: Env; Variables: AppVariables }>,
+  next: Next,
+) {
+  const user = c.get('user');
+  if (!user || user.role !== 'superadmin') {
+    return c.json({ error: 'Acceso exclusivo para Superadmin' }, 403);
+  }
+  await next();
+}
+
+export function getEffectiveTenantId(c: Context<{ Bindings: Env; Variables: AppVariables }>): string | null {
+  const user = c.get('user');
+  if (user.role === 'superadmin') {
+    return c.req.query('tenantId') || c.req.header('X-Tenant-Id') || user.tenantId;
+  }
+  return user.tenantId;
+}

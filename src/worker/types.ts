@@ -1,0 +1,39 @@
+export interface Env {
+  DB: D1Database;
+  MEDIA: R2Bucket;
+  ASSETS: Fetcher;
+  JWT_SECRET?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  VAPID_SUBJECT?: string;
+  SUPERADMIN_EMAIL?: string;
+  SUPERADMIN_PASSWORD?: string;
+}
+
+export interface AuthPayload {
+  sub: string;
+  email: string;
+  name: string;
+  role: 'superadmin' | 'owner' | 'manager';
+  tenantId: string | null;
+  exp: number;
+}
+
+export interface BusinessDayHours {
+  open: string;
+  close: string;
+  closed: boolean;
+}
+
+export interface BusinessHoursConfig {
+  isManuallyClosed: boolean;
+  days: Record<'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun', BusinessDayHours>;
+}
+
+export interface PaymentMethodConfig {
+  id: string;
+  label: string;
+  type: 'cash' | 'transfer' | 'card' | 'other';
+  details: string;
+  active: boolean;
+}

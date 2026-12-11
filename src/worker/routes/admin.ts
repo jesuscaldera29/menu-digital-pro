@@ -1,0 +1,511 @@
+import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { Hono } from 'hono';
+import { getDb } from '../db';
+import {
+  categories,
+  coupons,
+  extraGroups,
+  extras,
+  orderItems,
+  orders,
+  productExtraGroups,
+  products,
+  productVariants,
+  tenants,
+} from '../db/schema';
+import { getEffectiveTenantId, requireAdmin, requireAuth, type AppVariables } from '../middleware/auth';
+import type { Env } from '../types';
+import {
+  categorySchema,
+  couponSchema,
+  extraGroupSchema,
+  productSchema,
+  tenantSettingsSchema,
+  updateOrderStatusSchema,
+} from '../validators/schemas';
+import { notifyOrderCustomer } from './push';
+
+export const adminRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
+
+adminRoutes.use('*', requireAuth, requireAdmin);
+
+function slugify(str: string): string {
+  return str
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  recibido: 'Recibido',
+  en_preparacion: 'En preparación 👨‍🍳',
+  en_camino: 'En camino 🛵',
+  entregado: 'Entregado ✅',
+  cancelado: 'Cancelado ❌',
+};
+
+// --- PEDIDOS ---
+adminRoutes.get('/orders', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+
+  const db = getDb(c.env.DB);
+  const status = c.req.query('status');
+  const date = c.req.query('date'); // YYYY-MM-DD
+
+  const conditions = [eq(orders.tenantId, tenantId)];
+  if (status && status !== 'all') {
+    conditions.push(eq(orders.status, status));
+  }
+  if (date) {
+    conditions.push(gte(orders.createdAt, `${date} 00:00:00`));
+    conditions.push(lte(orders.createdAt, `${date} 23:59:59`));
+  }
+
+  const orderList = await db
+    .select()
+    .from(orders)
+    .where(and(...conditions))
+    .orderBy(desc(orders.createdAt))
+    .limit(100)
+    .all();
+
+  const orderIds = orderList.map((o) => o.id);
+  const items = orderIds.length
+    ? await db.select().from(orderItems).where(inArray(orderItems.orderId, orderIds)).all()
+    : [];
+
+  const itemsByOrder = new Map<string, typeof items>();
+  for (const it of items) {
+    const list = itemsByOrder.get(it.orderId) ?? [];
+    list.push(it);
+    itemsByOrder.set(it.orderId, list);
+  }
+
+  return c.json({
+    orders: orderList.map((o) => ({
+      ...o,
+      items: (itemsByOrder.get(o.id) ?? []).map((i) => ({
+        ...i,
+        extras: JSON.parse(i.extrasJson || '[]'),
+      })),
+    })),
+  });
+});
+
+adminRoutes.patch('/orders/:id/status', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+
+  const orderId = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = updateOrderStatusSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Estado inválido' }, 400);
+
+  const db = getDb(c.env.DB);
+  const existing = await db
+    .select()
+    .from(orders)
+    .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId)))
+    .get();
+  if (!existing) return c.json({ error: 'Pedido no encontrado' }, 404);
+
+  await db
+    .update(orders)
+    .set({ status: parsed.data.status, updatedAt: new Date().toISOString() })
+    .where(eq(orders.id, orderId));
+
+  // Notificar al cliente si activó push en la página de seguimiento
+  c.executionCtx.waitUntil(
+    notifyOrderCustomer(db, c.env, orderId, {
+      title: `Pedido ${existing.orderNumber}`,
+      body: `Tu pedido ahora está: ${STATUS_LABELS[parsed.data.status] || parsed.data.status}`,
+      url: `/pedido/${existing.trackingToken}`,
+      tag: `customer-order-${orderId}`,
+      orderId,
+      orderNumber: existing.orderNumber,
+    }),
+  );
+
+  return c.json({ ok: true, status: parsed.data.status });
+});
+
+// --- CATÁLOGO ---
+adminRoutes.get('/catalog', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+
+  const cats = await db
+    .select()
+    .from(categories)
+    .where(eq(categories.tenantId, tenantId))
+    .orderBy(asc(categories.sortOrder), asc(categories.name))
+    .all();
+
+  const prods = await db
+    .select()
+    .from(products)
+    .where(eq(products.tenantId, tenantId))
+    .orderBy(asc(products.sortOrder), asc(products.name))
+    .all();
+
+  const prodIds = prods.map((p) => p.id);
+  const variants = prodIds.length
+    ? await db.select().from(productVariants).where(inArray(productVariants.productId, prodIds)).all()
+    : [];
+  const prodLinks = prodIds.length
+    ? await db.select().from(productExtraGroups).where(inArray(productExtraGroups.productId, prodIds)).all()
+    : [];
+
+  const groups = await db
+    .select()
+    .from(extraGroups)
+    .where(eq(extraGroups.tenantId, tenantId))
+    .orderBy(asc(extraGroups.sortOrder))
+    .all();
+  const groupIds = groups.map((g) => g.id);
+  const allExtras = groupIds.length
+    ? await db.select().from(extras).where(inArray(extras.groupId, groupIds)).all()
+    : [];
+
+  return c.json({
+    categories: cats,
+    products: prods.map((p) => ({
+      ...p,
+      variants: variants.filter((v) => v.productId === p.id),
+      extraGroupIds: prodLinks.filter((l) => l.productId === p.id).map((l) => l.groupId),
+    })),
+    extraGroups: groups.map((g) => ({
+      ...g,
+      extras: allExtras.filter((e) => e.groupId === g.id),
+    })),
+  });
+});
+
+adminRoutes.post('/categories', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = categorySchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const id = crypto.randomUUID();
+  const slug = parsed.data.slug ? slugify(parsed.data.slug) : `${slugify(parsed.data.name)}-${id.slice(0, 4)}`;
+
+  await db.insert(categories).values({
+    id,
+    tenantId,
+    name: parsed.data.name,
+    slug,
+    description: parsed.data.description,
+    imageUrl: parsed.data.imageUrl,
+    sortOrder: parsed.data.sortOrder,
+    isActive: parsed.data.isActive,
+  });
+
+  return c.json({ id, slug }, 201);
+});
+
+adminRoutes.patch('/categories/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = categorySchema.partial().safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  await db
+    .update(categories)
+    .set(parsed.data)
+    .where(and(eq(categories.id, id), eq(categories.tenantId, tenantId)));
+
+  return c.json({ ok: true });
+});
+
+adminRoutes.delete('/categories/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const db = getDb(c.env.DB);
+  await db.delete(categories).where(and(eq(categories.id, id), eq(categories.tenantId, tenantId)));
+  return c.json({ ok: true });
+});
+
+adminRoutes.post('/products', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = productSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos', details: parsed.error.flatten() }, 400);
+
+  const db = getDb(c.env.DB);
+  const id = crypto.randomUUID();
+  const slug = parsed.data.slug ? slugify(parsed.data.slug) : `${slugify(parsed.data.name)}-${id.slice(0, 4)}`;
+
+  await db.insert(products).values({
+    id,
+    tenantId,
+    categoryId: parsed.data.categoryId,
+    name: parsed.data.name,
+    slug,
+    description: parsed.data.description,
+    basePrice: parsed.data.basePrice,
+    compareAtPrice: parsed.data.compareAtPrice ?? null,
+    imageUrl: parsed.data.imageUrl,
+    r2Key: parsed.data.r2Key ?? null,
+    isAvailable: parsed.data.isAvailable,
+    isFeatured: parsed.data.isFeatured,
+    sortOrder: parsed.data.sortOrder,
+  });
+
+  if (parsed.data.variants.length) {
+    await db.insert(productVariants).values(
+      parsed.data.variants.map((v, idx) => ({
+        id: crypto.randomUUID(),
+        productId: id,
+        name: v.name,
+        price: v.price,
+        isDefault: v.isDefault,
+        isAvailable: v.isAvailable,
+        sortOrder: idx,
+      })),
+    );
+  }
+
+  if (parsed.data.extraGroupIds.length) {
+    await db.insert(productExtraGroups).values(
+      parsed.data.extraGroupIds.map((gid, idx) => ({
+        productId: id,
+        groupId: gid,
+        sortOrder: idx,
+      })),
+    );
+  }
+
+  return c.json({ id, slug }, 201);
+});
+
+adminRoutes.patch('/products/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => null);
+  const parsed = productSchema.partial().safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const existing = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, id), eq(products.tenantId, tenantId)))
+    .get();
+  if (!existing) return c.json({ error: 'Producto no encontrado' }, 404);
+
+  const { variants, extraGroupIds, ...productFields } = parsed.data;
+  if (Object.keys(productFields).length) {
+    await db
+      .update(products)
+      .set({ ...productFields, updatedAt: new Date().toISOString() })
+      .where(eq(products.id, id));
+  }
+
+  if (variants !== undefined) {
+    await db.delete(productVariants).where(eq(productVariants.productId, id));
+    if (variants.length) {
+      await db.insert(productVariants).values(
+        variants.map((v, idx) => ({
+          id: v.id || crypto.randomUUID(),
+          productId: id,
+          name: v.name,
+          price: v.price,
+          isDefault: v.isDefault,
+          isAvailable: v.isAvailable,
+          sortOrder: idx,
+        })),
+      );
+    }
+  }
+
+  if (extraGroupIds !== undefined) {
+    await db.delete(productExtraGroups).where(eq(productExtraGroups.productId, id));
+    if (extraGroupIds.length) {
+      await db.insert(productExtraGroups).values(
+        extraGroupIds.map((gid, idx) => ({
+          productId: id,
+          groupId: gid,
+          sortOrder: idx,
+        })),
+      );
+    }
+  }
+
+  return c.json({ ok: true });
+});
+
+adminRoutes.delete('/products/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const db = getDb(c.env.DB);
+
+  const existing = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.id, id), eq(products.tenantId, tenantId)))
+    .get();
+  if (existing?.r2Key) {
+    c.executionCtx.waitUntil(c.env.MEDIA.delete(existing.r2Key));
+  }
+
+  await db.delete(products).where(and(eq(products.id, id), eq(products.tenantId, tenantId)));
+  return c.json({ ok: true });
+});
+
+// --- GRUPOS DE EXTRAS ---
+adminRoutes.post('/extra-groups', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = extraGroupSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const id = crypto.randomUUID();
+  await db.insert(extraGroups).values({
+    id,
+    tenantId,
+    name: parsed.data.name,
+    minSelect: parsed.data.minSelect,
+    maxSelect: parsed.data.maxSelect ?? null,
+    isRequired: parsed.data.isRequired,
+  });
+
+  if (parsed.data.extras.length) {
+    await db.insert(extras).values(
+      parsed.data.extras.map((ex, idx) => ({
+        id: crypto.randomUUID(),
+        groupId: id,
+        name: ex.name,
+        price: ex.price,
+        isAvailable: ex.isAvailable,
+        sortOrder: idx,
+      })),
+    );
+  }
+
+  return c.json({ id }, 201);
+});
+
+adminRoutes.delete('/extra-groups/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const db = getDb(c.env.DB);
+  await db.delete(extraGroups).where(and(eq(extraGroups.id, id), eq(extraGroups.tenantId, tenantId)));
+  return c.json({ ok: true });
+});
+
+// --- CUPONES ---
+adminRoutes.get('/coupons', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+  const list = await db.select().from(coupons).where(eq(coupons.tenantId, tenantId)).all();
+  return c.json({ coupons: list });
+});
+
+adminRoutes.post('/coupons', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = couponSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  const id = crypto.randomUUID();
+  await db.insert(coupons).values({
+    id,
+    tenantId,
+    code: parsed.data.code.trim().toUpperCase(),
+    discountType: parsed.data.discountType,
+    discountValue: parsed.data.discountValue,
+    minOrderAmount: parsed.data.minOrderAmount,
+    maxUses: parsed.data.maxUses ?? null,
+    expiresAt: parsed.data.expiresAt ?? null,
+    isActive: parsed.data.isActive,
+  });
+
+  return c.json({ id }, 201);
+});
+
+adminRoutes.delete('/coupons/:id', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  const db = getDb(c.env.DB);
+  await db.delete(coupons).where(and(eq(coupons.id, id), eq(coupons.tenantId, tenantId)));
+  return c.json({ ok: true });
+});
+
+// --- CONFIGURACIÓN DEL NEGOCIO ---
+adminRoutes.get('/settings', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  if (!tenant) return c.json({ error: 'Negocio no encontrado' }, 404);
+  return c.json({ tenant });
+});
+
+adminRoutes.put('/settings', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = tenantSettingsSchema.safeParse(body);
+  if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
+
+  const db = getDb(c.env.DB);
+  await db
+    .update(tenants)
+    .set({
+      ...parsed.data,
+      updatedAt: new Date().toISOString(),
+    })
+    .where(eq(tenants.id, tenantId));
+
+  return c.json({ ok: true });
+});
+
+// --- SUBIDA DE IMÁGENES A R2 ---
+adminRoutes.post('/upload', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+
+  const formData = await c.req.formData().catch(() => null);
+  const file = formData?.get('file');
+  if (!file || !(file instanceof File)) {
+    return c.json({ error: 'Archivo requerido (campo "file")' }, 400);
+  }
+
+  if (file.size > 5 * 1024 * 1024) {
+    return c.json({ error: 'La imagen supera el límite de 5 MB' }, 400);
+  }
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
+  const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'].includes(ext) ? ext : 'webp';
+  const key = `${tenantId}/${crypto.randomUUID()}.${safeExt}`;
+
+  await c.env.MEDIA.put(key, file.stream(), {
+    httpMetadata: {
+      contentType: file.type || 'image/webp',
+      cacheControl: 'public, max-age=31536000, immutable',
+    },
+  });
+
+  return c.json({ key, url: `/media/${key}` }, 201);
+});

@@ -1,0 +1,303 @@
+import {
+  sqliteTable,
+  text,
+  integer,
+  primaryKey,
+  uniqueIndex,
+  index,
+} from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+
+export const tenants = sqliteTable(
+  'tenants',
+  {
+    id: text('id').primaryKey(),
+    slug: text('slug').notNull().unique(),
+    customDomain: text('custom_domain').unique(),
+    name: text('name').notNull(),
+    tagline: text('tagline').default(''),
+    logoUrl: text('logo_url').default(''),
+    bannerUrl: text('banner_url').default(''),
+    whatsappNumber: text('whatsapp_number').notNull().default(''),
+    currency: text('currency').notNull().default('COP'),
+    timezone: text('timezone').notNull().default('America/Bogota'),
+    deliveryFee: integer('delivery_fee').notNull().default(0),
+    freeDeliveryFrom: integer('free_delivery_from'),
+    minOrderAmount: integer('min_order_amount').notNull().default(0),
+    businessHoursJson: text('business_hours_json')
+      .notNull()
+      .default(
+        JSON.stringify({
+          isManuallyClosed: false,
+          days: {
+            mon: { open: '08:00', close: '22:00', closed: false },
+            tue: { open: '08:00', close: '22:00', closed: false },
+            wed: { open: '08:00', close: '22:00', closed: false },
+            thu: { open: '08:00', close: '22:00', closed: false },
+            fri: { open: '08:00', close: '23:00', closed: false },
+            sat: { open: '09:00', close: '23:00', closed: false },
+            sun: { open: '09:00', close: '21:00', closed: false },
+          },
+        }),
+      ),
+    paymentMethodsJson: text('payment_methods_json')
+      .notNull()
+      .default(
+        JSON.stringify([
+          { id: 'cash', label: 'Efectivo', type: 'cash', details: 'Pago al recibir', active: true },
+          {
+            id: 'transfer',
+            label: 'Transferencia / Nequi / Daviplata',
+            type: 'transfer',
+            details: 'Solicitar datos bancarios por WhatsApp',
+            active: true,
+          },
+        ]),
+      ),
+    themeColor: text('theme_color').notNull().default('#ea580c'),
+    plan: text('plan').notNull().default('pro'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text('updated_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_tenants_custom_domain').on(table.customDomain)],
+);
+
+export const users = sqliteTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
+    email: text('email').notNull().unique(),
+    passwordHash: text('password_hash').notNull(),
+    name: text('name').notNull(),
+    role: text('role').notNull().default('owner'), // 'superadmin' | 'owner' | 'manager'
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_users_tenant').on(table.tenantId)],
+);
+
+export const categories = sqliteTable(
+  'categories',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    description: text('description').default(''),
+    imageUrl: text('image_url').default(''),
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    uniqueIndex('uq_categories_tenant_slug').on(table.tenantId, table.slug),
+    index('idx_categories_tenant_sort').on(table.tenantId, table.sortOrder),
+  ],
+);
+
+export const products = sqliteTable(
+  'products',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    categoryId: text('category_id')
+      .notNull()
+      .references(() => categories.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    slug: text('slug').notNull(),
+    description: text('description').default(''),
+    basePrice: integer('base_price').notNull(), // COP entero
+    compareAtPrice: integer('compare_at_price'),
+    imageUrl: text('image_url').default(''),
+    r2Key: text('r2_key'),
+    isAvailable: integer('is_available', { mode: 'boolean' }).notNull().default(true),
+    isFeatured: integer('is_featured', { mode: 'boolean' }).notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text('updated_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    uniqueIndex('uq_products_tenant_slug').on(table.tenantId, table.slug),
+    index('idx_products_tenant_cat').on(table.tenantId, table.categoryId),
+  ],
+);
+
+export const productVariants = sqliteTable(
+  'product_variants',
+  {
+    id: text('id').primaryKey(),
+    productId: text('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    price: integer('price').notNull(),
+    isDefault: integer('is_default', { mode: 'boolean' }).notNull().default(false),
+    isAvailable: integer('is_available', { mode: 'boolean' }).notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('idx_variants_product').on(table.productId)],
+);
+
+export const extraGroups = sqliteTable(
+  'extra_groups',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    minSelect: integer('min_select').notNull().default(0),
+    maxSelect: integer('max_select'),
+    isRequired: integer('is_required', { mode: 'boolean' }).notNull().default(false),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('idx_extra_groups_tenant').on(table.tenantId)],
+);
+
+export const extras = sqliteTable(
+  'extras',
+  {
+    id: text('id').primaryKey(),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => extraGroups.id, { onDelete: 'cascade' }),
+    name: text('name').notNull(),
+    price: integer('price').notNull().default(0),
+    isAvailable: integer('is_available', { mode: 'boolean' }).notNull().default(true),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [index('idx_extras_group').on(table.groupId)],
+);
+
+export const productExtraGroups = sqliteTable(
+  'product_extra_groups',
+  {
+    productId: text('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    groupId: text('group_id')
+      .notNull()
+      .references(() => extraGroups.id, { onDelete: 'cascade' }),
+    sortOrder: integer('sort_order').notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.productId, table.groupId] })],
+);
+
+export const coupons = sqliteTable(
+  'coupons',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    code: text('code').notNull(),
+    discountType: text('discount_type').notNull().default('percent'), // 'percent' | 'fixed'
+    discountValue: integer('discount_value').notNull(),
+    minOrderAmount: integer('min_order_amount').notNull().default(0),
+    maxUses: integer('max_uses'),
+    usedCount: integer('used_count').notNull().default(0),
+    expiresAt: text('expires_at'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [uniqueIndex('uq_coupons_tenant_code').on(table.tenantId, table.code)],
+);
+
+export const orders = sqliteTable(
+  'orders',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    orderNumber: text('order_number').notNull(),
+    trackingToken: text('tracking_token').notNull().unique(),
+    customerName: text('customer_name').notNull(),
+    customerPhone: text('customer_phone').notNull(),
+    deliveryType: text('delivery_type').notNull().default('delivery'), // 'delivery' | 'pickup'
+    deliveryAddress: text('delivery_address').default(''),
+    deliveryNotes: text('delivery_notes').default(''),
+    paymentMethod: text('payment_method').notNull(),
+    subtotal: integer('subtotal').notNull(),
+    deliveryFee: integer('delivery_fee').notNull().default(0),
+    discountAmount: integer('discount_amount').notNull().default(0),
+    couponCode: text('coupon_code'),
+    total: integer('total').notNull(),
+    status: text('status').notNull().default('recibido'), // 'recibido' | 'en_preparacion' | 'en_camino' | 'entregado' | 'cancelado'
+    whatsappSent: integer('whatsapp_sent', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    updatedAt: text('updated_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    index('idx_orders_tenant_created').on(table.tenantId, table.createdAt),
+    index('idx_orders_tenant_status').on(table.tenantId, table.status),
+  ],
+);
+
+export const orderItems = sqliteTable(
+  'order_items',
+  {
+    id: text('id').primaryKey(),
+    orderId: text('order_id')
+      .notNull()
+      .references(() => orders.id, { onDelete: 'cascade' }),
+    productId: text('product_id'),
+    productName: text('product_name').notNull(),
+    variantName: text('variant_name'),
+    unitPrice: integer('unit_price').notNull(),
+    quantity: integer('quantity').notNull(),
+    extrasJson: text('extras_json').notNull().default('[]'),
+    itemNotes: text('item_notes').default(''),
+    lineTotal: integer('line_total').notNull(),
+  },
+  (table) => [index('idx_order_items_order').on(table.orderId)],
+);
+
+export const pushSubscriptions = sqliteTable(
+  'push_subscriptions',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    role: text('role').notNull().default('admin'), // 'admin' | 'customer'
+    orderId: text('order_id'),
+    endpoint: text('endpoint').notNull().unique(),
+    p256dh: text('p256dh').notNull(),
+    auth: text('auth').notNull(),
+    userAgent: text('user_agent').default(''),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    lastUsedAt: text('last_used_at'),
+  },
+  (table) => [
+    index('idx_push_tenant_role').on(table.tenantId, table.role),
+    index('idx_push_order').on(table.orderId),
+  ],
+);
