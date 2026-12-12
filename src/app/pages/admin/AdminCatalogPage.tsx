@@ -26,6 +26,7 @@ export function AdminCatalogPage() {
 
   const [newCatName, setNewCatName] = useState('');
   const [newCatIcon, setNewCatIcon] = useState('🍽️');
+  const [editingCatId, setEditingCatId] = useState<string | null>(null);
 
   // Producto (Crear / Editar)
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
@@ -111,10 +112,22 @@ export function AdminCatalogPage() {
   async function handleAddCategory(e: React.FormEvent) {
     e.preventDefault();
     if (!newCatName.trim()) return;
-    await apiFetch('/api/admin/categories', {
-      method: 'POST',
-      body: JSON.stringify({ name: newCatName.trim(), icon: newCatIcon.trim() || '🍽️' }),
-    });
+    if (editingCatId) {
+      await apiFetch(`/api/admin/categories/${editingCatId}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ name: newCatName.trim(), icon: newCatIcon.trim() || '🍽️' }),
+      });
+      setEditingCatId(null);
+    } else {
+      await apiFetch('/api/admin/categories', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newCatName.trim(),
+          icon: newCatIcon.trim() || '🍽️',
+          sortOrder: categories.length,
+        }),
+      });
+    }
     setNewCatName('');
     setNewCatIcon('🍽️');
     loadCatalog();
@@ -382,8 +395,21 @@ export function AdminCatalogPage() {
                 type="submit"
                 className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white"
               >
-                <Plus className="h-4 w-4" /> Crear
+                <Plus className="h-4 w-4" /> {editingCatId ? 'Guardar' : 'Crear'}
               </button>
+              {editingCatId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingCatId(null);
+                    setNewCatName('');
+                    setNewCatIcon('🍽️');
+                  }}
+                  className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-bold text-stone-600"
+                >
+                  Cancelar
+                </button>
+              )}
             </form>
             <div className="mt-3 flex flex-wrap gap-2">
               {categories.map((cat) => (
@@ -391,8 +417,19 @@ export function AdminCatalogPage() {
                   key={cat.id}
                   className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700"
                 >
-                  <span>{cat.icon || '🍽️'}</span>
-                  <span>{cat.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingCatId(cat.id);
+                      setNewCatName(cat.name);
+                      setNewCatIcon(cat.icon || '🍽️');
+                    }}
+                    className="inline-flex items-center gap-1 hover:text-orange-600"
+                    title="Editar categoría"
+                  >
+                    <span>{cat.icon || '🍽️'}</span>
+                    <span>{cat.name}</span>
+                  </button>
                   <button
                     type="button"
                     onClick={() => deleteCategory(cat.id)}
