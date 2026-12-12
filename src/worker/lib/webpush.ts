@@ -202,6 +202,9 @@ export async function sendWebPush(
     return { ok: false, status: 500, expired: false, errorText: 'VAPID keys missing' };
   }
 
+  const pubKey = env.VAPID_PUBLIC_KEY.trim().replace(/=+$/, '');
+  const privKey = env.VAPID_PRIVATE_KEY.trim().replace(/=+$/, '');
+
   const endpointUrl = new URL(sub.endpoint);
   const audience = `${endpointUrl.protocol}//${endpointUrl.host}`;
   const subject = env.VAPID_SUBJECT || 'mailto:admin@menudigital.app';
@@ -209,15 +212,15 @@ export async function sendWebPush(
   const jwt = await createVapidJwt(
     audience,
     subject,
-    env.VAPID_PUBLIC_KEY,
-    env.VAPID_PRIVATE_KEY,
+    pubKey,
+    privKey,
   );
   const bodyBytes = await encryptPayload(JSON.stringify(payload), sub.p256dh, sub.auth);
 
   const res = await fetch(sub.endpoint, {
     method: 'POST',
     headers: {
-      Authorization: `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}`,
+      Authorization: `vapid t=${jwt}, k=${pubKey}`,
       'Content-Encoding': 'aes128gcm',
       'Content-Type': 'application/octet-stream',
       TTL: '86400',
