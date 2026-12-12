@@ -43,6 +43,27 @@ const paymentsJson = JSON.stringify([
   },
 ]);
 
+const welcomeJson = JSON.stringify({
+  mode: 'table_only',
+  subtitle: 'Elige una opción para comenzar',
+  showMenuBtn: true,
+  showCallWaiter: true,
+  showRequestBill: true,
+  showWifi: true,
+  wifiName: 'BurgerGrill_WiFi',
+  wifiPassword: 'Burger2026',
+  showGoogleReview: true,
+  googleReviewUrl: 'https://maps.google.com',
+  showSocials: true,
+  instagramUrl: 'https://instagram.com',
+  tiktokUrl: 'https://tiktok.com',
+  facebookUrl: '',
+  showWhatsapp: true,
+  showLocation: true,
+  mapsLocationUrl: 'https://maps.google.com',
+  showPromos: true,
+});
+
 const sql = `
 -- Limpiar demo anterior si existe
 DELETE FROM tenants WHERE id = '${tenantId}' OR slug = 'demo';
@@ -51,7 +72,7 @@ DELETE FROM tenants WHERE id = '${tenantId}' OR slug = 'demo';
 INSERT INTO tenants (
   id, slug, custom_domain, name, tagline, logo_url, banner_url,
   whatsapp_number, currency, timezone, delivery_fee, free_delivery_from,
-  min_order_amount, business_hours_json, payment_methods_json, theme_color, plan, is_active
+  min_order_amount, business_hours_json, payment_methods_json, welcome_config_json, theme_color, plan, is_active
 ) VALUES (
   '${tenantId}',
   'demo',
@@ -68,6 +89,7 @@ INSERT INTO tenants (
   15000,
   '${esc(hoursJson)}',
   '${esc(paymentsJson)}',
+  '${esc(welcomeJson)}',
   '#ea580c',
   'pro',
   1
@@ -86,11 +108,11 @@ VALUES (
 );
 
 -- 3. Categorías
-INSERT INTO categories (id, tenant_id, name, slug, description, sort_order, is_active) VALUES
-  ('cat-burgers', '${tenantId}', 'Hamburguesas', 'hamburguesas', 'Carne 100% artesanal a la parrilla', 1, 1),
-  ('cat-wings', '${tenantId}', 'Alitas & Costillas', 'alitas-costillas', 'Bañadas en tu salsa favorita', 2, 1),
-  ('cat-drinks', '${tenantId}', 'Bebidas & Malteadas', 'bebidas-malteadas', 'Refrescantes y cremosas', 3, 1),
-  ('cat-desserts', '${tenantId}', 'Postres', 'postres', 'El toque dulce final', 4, 1);
+INSERT INTO categories (id, tenant_id, name, slug, icon, description, sort_order, is_active) VALUES
+  ('cat-burgers', '${tenantId}', 'Hamburguesas', 'hamburguesas', '🍔', 'Carne 100% artesanal a la parrilla', 1, 1),
+  ('cat-wings', '${tenantId}', 'Alitas & Costillas', 'alitas-costillas', '🍗', 'Bañadas en tu salsa favorita', 2, 1),
+  ('cat-drinks', '${tenantId}', 'Bebidas & Malteadas', 'bebidas-malteadas', '🥤', 'Refrescantes y cremosas', 3, 1),
+  ('cat-desserts', '${tenantId}', 'Postres', 'postres', '🍰', 'El toque dulce final', 4, 1);
 
 -- 4. Grupos de Acompañantes / Extras con límite de selección
 INSERT INTO extra_groups (id, tenant_id, name, min_select, max_select, is_required, sort_order) VALUES

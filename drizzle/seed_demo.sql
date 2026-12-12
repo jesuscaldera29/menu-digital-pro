@@ -5,7 +5,7 @@ DELETE FROM tenants WHERE id = 'demo-tenant-001' OR slug = 'demo';
 INSERT INTO tenants (
   id, slug, custom_domain, name, tagline, logo_url, banner_url,
   whatsapp_number, currency, timezone, delivery_fee, free_delivery_from,
-  min_order_amount, business_hours_json, payment_methods_json, theme_color, plan, is_active
+  min_order_amount, business_hours_json, payment_methods_json, welcome_config_json, theme_color, plan, is_active
 ) VALUES (
   'demo-tenant-001',
   'demo',
@@ -22,6 +22,7 @@ INSERT INTO tenants (
   15000,
   '{"isManuallyClosed":false,"days":{"mon":{"open":"07:00","close":"23:59","closed":false},"tue":{"open":"07:00","close":"23:59","closed":false},"wed":{"open":"07:00","close":"23:59","closed":false},"thu":{"open":"07:00","close":"23:59","closed":false},"fri":{"open":"07:00","close":"23:59","closed":false},"sat":{"open":"07:00","close":"23:59","closed":false},"sun":{"open":"07:00","close":"23:59","closed":false}}}',
   '[{"id":"cash","label":"Efectivo","type":"cash","details":"Pago contra entrega","active":true},{"id":"nequi","label":"Nequi / Daviplata","type":"transfer","details":"Nequi: 300 123 4567 • Envía el comprobante por WhatsApp","active":true},{"id":"bancolombia","label":"Transferencia Bancolombia","type":"transfer","details":"Ahorros Bancolombia # 123-456789-00","active":true}]',
+  '{"mode":"table_only","subtitle":"Elige una opción para comenzar","showMenuBtn":true,"showCallWaiter":true,"showRequestBill":true,"showWifi":true,"wifiName":"BurgerGrill_WiFi","wifiPassword":"Burger2026","showGoogleReview":true,"googleReviewUrl":"https://maps.google.com","showSocials":true,"instagramUrl":"https://instagram.com","tiktokUrl":"https://tiktok.com","facebookUrl":"","showWhatsapp":true,"showLocation":true,"mapsLocationUrl":"https://maps.google.com","showPromos":true}',
   '#ea580c',
   'pro',
   1
@@ -33,18 +34,18 @@ VALUES (
   'demo-owner-001',
   'demo-tenant-001',
   'demo@menudigital.pro',
-  'pbkdf2:100000:nURg1zaMPOQtOdndrLI9Hg:w4v3koypUNB9iQoUaYmTjPWU7g7sC4koJqu30pmT784',
+  'pbkdf2:100000:KYY181oJooqfTSrYrqm05w:sPy3lx578leoN65ZYoKn0fwWmnBsGnP9hAPDFEBMXTc',
   'Admin Demo',
   'owner',
   1
 );
 
 -- 3. Categorías
-INSERT INTO categories (id, tenant_id, name, slug, description, sort_order, is_active) VALUES
-  ('cat-burgers', 'demo-tenant-001', 'Hamburguesas', 'hamburguesas', 'Carne 100% artesanal a la parrilla', 1, 1),
-  ('cat-wings', 'demo-tenant-001', 'Alitas & Costillas', 'alitas-costillas', 'Bañadas en tu salsa favorita', 2, 1),
-  ('cat-drinks', 'demo-tenant-001', 'Bebidas & Malteadas', 'bebidas-malteadas', 'Refrescantes y cremosas', 3, 1),
-  ('cat-desserts', 'demo-tenant-001', 'Postres', 'postres', 'El toque dulce final', 4, 1);
+INSERT INTO categories (id, tenant_id, name, slug, icon, description, sort_order, is_active) VALUES
+  ('cat-burgers', 'demo-tenant-001', 'Hamburguesas', 'hamburguesas', '🍔', 'Carne 100% artesanal a la parrilla', 1, 1),
+  ('cat-wings', 'demo-tenant-001', 'Alitas & Costillas', 'alitas-costillas', '🍗', 'Bañadas en tu salsa favorita', 2, 1),
+  ('cat-drinks', 'demo-tenant-001', 'Bebidas & Malteadas', 'bebidas-malteadas', '🥤', 'Refrescantes y cremosas', 3, 1),
+  ('cat-desserts', 'demo-tenant-001', 'Postres', 'postres', '🍰', 'El toque dulce final', 4, 1);
 
 -- 4. Grupos de Acompañantes / Extras con límite de selección
 INSERT INTO extra_groups (id, tenant_id, name, min_select, max_select, is_required, sort_order) VALUES
