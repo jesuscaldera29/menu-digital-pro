@@ -270,6 +270,16 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
     .get();
   if (!existing) return c.json({ error: 'Pedido no encontrado' }, 404);
 
+  if (parsed.data.status === 'cancelado' && existing.status !== 'recibido') {
+    return c.json(
+      {
+        error:
+          'Solo se puede cancelar un pedido en estado Recibido (antes de iniciar preparación).',
+      },
+      400,
+    );
+  }
+
   await db
     .update(orders)
     .set({ status: parsed.data.status, updatedAt: new Date().toISOString() })

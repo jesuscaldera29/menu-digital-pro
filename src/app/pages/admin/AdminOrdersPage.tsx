@@ -198,13 +198,15 @@ export function AdminOrdersPage() {
                     >
                       Entregado
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => updateStatus(order.id, 'cancelado')}
-                      className="rounded-xl bg-red-50 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
-                    >
-                      Cancelar
-                    </button>
+                    {order.status === 'recibido' && (
+                      <button
+                        type="button"
+                        onClick={() => updateStatus(order.id, 'cancelado')}
+                        className="rounded-xl bg-red-50 py-1.5 text-[11px] font-bold text-red-700 hover:bg-red-100"
+                      >
+                        Cancelar
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

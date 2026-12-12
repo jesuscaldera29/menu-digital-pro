@@ -1,9 +1,10 @@
 import { Bell, CheckCircle2, ChefHat, Clock, MessageCircle, PackageCheck, Truck } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch } from '../lib/api';
 import { formatCOP, formatDateTime } from '../lib/format';
+import { playNewOrderAlert } from '../lib/sounds';
 import type { OrderDTO } from '../types';
 
 const STEPS = [
@@ -26,21 +27,44 @@ export function TrackingPage() {
   const [error, setError] = useState<string | null>(null);
 
   const push = usePushNotifications();
+  const prevStatusRef = useRef<OrderDTO['status'] | null>(null);
+  const autoSubscribedRef = useRef(false);
 
   const loadOrder = useCallback(() => {
     if (!token) return;
     apiFetch<{ order: OrderDTO; tenant: typeof tenant }>(`/api/public/orders/${token}`)
       .then((res) => {
+        if (prevStatusRef.current && prevStatusRef.current !== res.order.status) {
+          playNewOrderAlert();
+        }
+        prevStatusRef.current = res.order.status;
         setOrder(res.order);
         setTenant(res.tenant);
+
+        if (
+          !autoSubscribedRef.current &&
+          res.tenant &&
+          push.supported &&
+          push.permission === 'granted' &&
+          res.order.status !== 'entregado'
+        ) {
+          autoSubscribedRef.current = true;
+          push
+            .subscribe({
+              role: 'customer',
+              tenantSlug: res.tenant.slug,
+              orderId: res.order.id,
+            })
+            .catch(() => {});
+        }
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Pedido no encontrado'))
       .finally(() => setLoading(false));
-  }, [token]);
+  }, [token, push]);
 
   useEffect(() => {
     loadOrder();
-    const timer = setInterval(loadOrder, 15000);
+    const timer = setInterval(loadOrder, 6000);
     return () => clearInterval(timer);
   }, [loadOrder]);
 
