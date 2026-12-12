@@ -11,10 +11,12 @@ import {
   productExtraGroups,
   products,
   productVariants,
+  pushSubscriptions,
   tenants,
   users,
 } from '../db/schema';
 import { hashPassword } from '../lib/auth';
+import { sendWebPush } from '../lib/webpush';
 import {
   getEffectiveTenantId,
   requireAdmin,
@@ -858,4 +860,93 @@ adminRoutes.post('/upload', async (c) => {
   });
 
   return c.json({ key, url: `/media/${key}` }, 201);
+});
+
+// --- NOTIFICACIONES PUSH MANUALES ---
+adminRoutes.get('/push/stats', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+  const subs = await db
+    .select()
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.tenantId, tenantId), eq(pushSubscriptions.isActive, true)))
+    .all();
+
+  return c.json({
+    adminCount: subs.filter((s) => s.role === 'admin').length,
+    customerCount: subs.filter((s) => s.role === 'customer').length,
+    totalCount: subs.length,
+  });
+});
+
+adminRoutes.post('/push/send', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = (await c.req.json().catch(() => null)) as {
+    title?: string;
+    body?: string;
+    target?: 'admin' | 'customer' | 'all';
+    url?: string;
+  } | null;
+
+  if (!body?.title?.trim() || !body?.body?.trim()) {
+    return c.json({ error: 'Título y mensaje son obligatorios' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  const target = body.target || 'admin';
+
+  const subs = await db
+    .select()
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.tenantId, tenantId), eq(pushSubscriptions.isActive, true)))
+    .all();
+
+  const filtered = subs.filter((s) => (target === 'all' ? true : s.role === target));
+  let sent = 0;
+  let failed = 0;
+  const errors: string[] = [];
+
+  await Promise.all(
+    filtered.map(async (sub) => {
+      try {
+        const res = await sendWebPush(
+          sub,
+          {
+            title: body.title!.trim(),
+            body: body.body!.trim(),
+            url: body.url?.trim() || (sub.role === 'admin' ? '/admin/pedidos' : `/m/${tenant?.slug || 'demo'}`),
+            tag: `manual-${Date.now()}`,
+            icon: tenant?.logoUrl || '/icons/icon-192.svg',
+            badge: '/icons/icon-192.svg',
+            requireInteraction: true,
+          },
+          c.env,
+        );
+        if (res.ok) {
+          sent += 1;
+          await db
+            .update(pushSubscriptions)
+            .set({ lastUsedAt: new Date().toISOString() })
+            .where(eq(pushSubscriptions.id, sub.id));
+        } else {
+          failed += 1;
+          errors.push(`HTTP ${res.status}: ${res.errorText || 'error'}`);
+          if (res.expired) {
+            await db
+              .update(pushSubscriptions)
+              .set({ isActive: false })
+              .where(eq(pushSubscriptions.id, sub.id));
+          }
+        }
+      } catch (err) {
+        failed += 1;
+        errors.push(err instanceof Error ? err.message : 'Error');
+      }
+    }),
+  );
+
+  return c.json({ ok: true, targeted: filtered.length, sent, failed, errors });
 });

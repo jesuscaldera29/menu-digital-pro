@@ -197,9 +197,9 @@ export async function sendWebPush(
   sub: PushSubscriptionData,
   payload: PushPayload,
   env: Env,
-): Promise<{ ok: boolean; status: number; expired: boolean }> {
+): Promise<{ ok: boolean; status: number; expired: boolean; errorText?: string }> {
   if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) {
-    return { ok: false, status: 500, expired: false };
+    return { ok: false, status: 500, expired: false, errorText: 'VAPID keys missing' };
   }
 
   const endpointUrl = new URL(sub.endpoint);
@@ -227,5 +227,6 @@ export async function sendWebPush(
   });
 
   const expired = res.status === 404 || res.status === 410;
-  return { ok: res.ok, status: res.status, expired };
+  const errorText = res.ok ? undefined : await res.text().catch(() => '');
+  return { ok: res.ok, status: res.status, expired, errorText };
 }

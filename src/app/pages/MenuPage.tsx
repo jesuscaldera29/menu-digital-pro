@@ -1,10 +1,11 @@
-import { Clock, Home, Search, ShoppingBag, Sparkles } from 'lucide-react';
+import { Bell, Clock, Home, Search, ShoppingBag, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CartDrawer } from '../components/CartDrawer';
 import { ProductModal } from '../components/ProductModal';
 import { WelcomeHub } from '../components/WelcomeHub';
 import { useCart } from '../hooks/useCart';
+import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch, getTenantSlugFromLocation } from '../lib/api';
 import { formatCOP } from '../lib/format';
 import { playAddSound } from '../lib/sounds';
@@ -29,6 +30,7 @@ export function MenuPage() {
   const searchInputRef = useRef<HTMLInputElement | null>(null);
 
   const cart = useCart(tenant?.slug || slug || 'default');
+  const push = usePushNotifications();
 
   useEffect(() => {
     setLoading(true);
@@ -169,6 +171,15 @@ export function MenuPage() {
               >
                 🍽️ Mesa {tableNumber}
               </span>
+            )}
+            {push.supported && !push.subscribed && (
+              <button
+                type="button"
+                onClick={() => push.subscribe({ role: 'customer', tenantSlug: tenant.slug })}
+                className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-1 font-bold text-orange-700 ring-1 ring-orange-200 hover:bg-orange-100"
+              >
+                <Bell className="h-3 w-3" /> Recibir promos y alertas
+              </button>
             )}
           </div>
         </div>

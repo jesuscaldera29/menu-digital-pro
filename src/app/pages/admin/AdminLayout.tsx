@@ -174,6 +174,16 @@ export function AdminLayout() {
             <ShieldCheck className="h-4 w-4" /> Personal
           </NavLink>
           <NavLink
+            to="/admin/notificaciones"
+            className={({ isActive }) =>
+              `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+              }`
+            }
+          >
+            <Bell className="h-4 w-4" /> Push
+          </NavLink>
+          <NavLink
             to="/admin/ajustes"
             className={({ isActive }) =>
               `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${

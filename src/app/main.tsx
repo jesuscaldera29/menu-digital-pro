@@ -2,7 +2,11 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import './index.css';
-import { playNewOrderAlert } from './lib/sounds';
+import { playNewOrderAlert, unlockAudio } from './lib/sounds';
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', unlockAudio, { once: true });
+}
 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {

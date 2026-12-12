@@ -3,7 +3,7 @@ const config = {
   appName: 'Menú Digital Pro',
   webDir: 'dist',
   server: {
-    url: 'https://menu-digital-pro.jesuscaldera2000.workers.dev',
+    url: 'https://menu-digital-pro.jesuscaldera2000.workers.dev/login',
     androidScheme: 'https',
     cleartext: false,
   },

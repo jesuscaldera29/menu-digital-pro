@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
@@ -6,6 +7,7 @@ import { AdminCatalogPage } from './pages/admin/AdminCatalogPage';
 import { AdminCustomersPage } from './pages/admin/AdminCustomersPage';
 import { AdminHomePage } from './pages/admin/AdminHomePage';
 import { AdminLayout } from './pages/admin/AdminLayout';
+import { AdminNotificationsPage } from './pages/admin/AdminNotificationsPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminStaffPage } from './pages/admin/AdminStaffPage';
@@ -16,10 +18,12 @@ import { WaiterPage } from './pages/staff/WaiterPage';
 import { SuperadminPage } from './pages/superadmin/SuperadminPage';
 
 export function App() {
+  const isNative = Capacitor.isNativePlatform();
+
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<MenuPage />} />
+        <Route path="/" element={isNative ? <Navigate to="/login" replace /> : <MenuPage />} />
         <Route path="/m/:slug" element={<MenuPage />} />
         <Route path="/pedido/:token" element={<TrackingPage />} />
         <Route path="/login" element={<LoginPage />} />
@@ -31,6 +35,7 @@ export function App() {
           <Route path="catalogo" element={<AdminCatalogPage />} />
           <Route path="clientes" element={<AdminCustomersPage />} />
           <Route path="personal" element={<AdminStaffPage />} />
+          <Route path="notificaciones" element={<AdminNotificationsPage />} />
           <Route path="ajustes" element={<AdminSettingsPage />} />
         </Route>
 
