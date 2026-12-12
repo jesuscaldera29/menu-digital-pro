@@ -372,7 +372,10 @@ export function MenuPage() {
           <button
             type="button"
             onClick={() => {
-              if (tenant.features?.welcomeHub) {
+              if (
+                tenant.features?.welcomeHub &&
+                (tenant.welcomeConfig?.mode !== 'table_only' || Boolean(tableNumber))
+              ) {
                 setHubDismissed(false);
               } else {
                 setActiveCategory('all');

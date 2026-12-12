@@ -28,6 +28,7 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
   const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
   const [wifiCopied, setWifiCopied] = useState(false);
   const [showWifiBox, setShowWifiBox] = useState(false);
+  const [showBillOptions, setShowBillOptions] = useState(false);
 
   const lastTracking = (() => {
     try {
@@ -37,27 +38,18 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
     }
   })();
 
-  async function sendTableAlert(type: 'call_waiter' | 'request_bill') {
-    const mesa =
-      tableNumber ||
-      prompt('Ingresa el número de tu mesa para atenderte más rápido:', '1') ||
-      '';
-    if (!mesa.trim()) return;
-
-    const paymentNote =
-      type === 'request_bill'
-        ? prompt('¿Cómo deseas pagar? (Efectivo / Nequi / Datáfono)', 'Efectivo') || ''
-        : '';
-
+  async function sendTableAlert(type: 'call_waiter' | 'request_bill', paymentNote = '') {
+    if (!tableNumber) return;
     const res = await apiFetch<{ message: string }>('/api/public/table-alerts', {
       method: 'POST',
       body: JSON.stringify({
         tenantSlug: tenant.slug,
-        tableNumber: mesa.trim(),
+        tableNumber,
         type,
         paymentNote,
       }),
     });
+    setShowBillOptions(false);
     setAlertFeedback(res.message);
     setTimeout(() => setAlertFeedback(null), 4000);
   }
@@ -154,27 +146,49 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
               </button>
             )}
 
-            {(cfg?.showCallWaiter || cfg?.showRequestBill) && (
-              <div className="grid grid-cols-2 gap-2.5">
-                {cfg?.showCallWaiter && (
-                  <button
-                    type="button"
-                    onClick={() => sendTableAlert('call_waiter')}
-                    className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-stone-200 bg-stone-50 p-3.5 text-center text-xs font-bold text-stone-800 hover:bg-orange-50"
-                  >
-                    <BellRing className="h-5 w-5 text-orange-600" />
-                    Llamar Mesero
-                  </button>
-                )}
-                {cfg?.showRequestBill && (
-                  <button
-                    type="button"
-                    onClick={() => sendTableAlert('request_bill')}
-                    className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-stone-200 bg-stone-50 p-3.5 text-center text-xs font-bold text-stone-800 hover:bg-emerald-50"
-                  >
-                    <CreditCard className="h-5 w-5 text-emerald-600" />
-                    Pedir la Cuenta
-                  </button>
+            {Boolean(tableNumber) && (cfg?.showCallWaiter || cfg?.showRequestBill) && (
+              <div className="space-y-2">
+                <div className="grid grid-cols-2 gap-2.5">
+                  {cfg?.showCallWaiter && (
+                    <button
+                      type="button"
+                      onClick={() => sendTableAlert('call_waiter')}
+                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-stone-200 bg-stone-50 p-3.5 text-center text-xs font-bold text-stone-800 hover:bg-orange-50"
+                    >
+                      <BellRing className="h-5 w-5 text-orange-600" />
+                      Llamar Mesero
+                    </button>
+                  )}
+                  {cfg?.showRequestBill && (
+                    <button
+                      type="button"
+                      onClick={() => setShowBillOptions((s) => !s)}
+                      className="flex flex-col items-center justify-center gap-1 rounded-2xl border border-stone-200 bg-stone-50 p-3.5 text-center text-xs font-bold text-stone-800 hover:bg-emerald-50"
+                    >
+                      <CreditCard className="h-5 w-5 text-emerald-600" />
+                      Pedir la Cuenta
+                    </button>
+                  )}
+                </div>
+
+                {showBillOptions && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3">
+                    <p className="mb-2 text-center text-[11px] font-bold text-emerald-900">
+                      ¿Cómo deseas pagar en Mesa {tableNumber}?
+                    </p>
+                    <div className="grid grid-cols-3 gap-1.5">
+                      {['Efectivo', 'Nequi / Transf.', 'Datáfono'].map((method) => (
+                        <button
+                          key={method}
+                          type="button"
+                          onClick={() => sendTableAlert('request_bill', method)}
+                          className="rounded-xl bg-white py-2 text-[11px] font-bold text-emerald-800 shadow-xs ring-1 ring-emerald-200 hover:bg-emerald-600 hover:text-white"
+                        >
+                          {method}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             )}

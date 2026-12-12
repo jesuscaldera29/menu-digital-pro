@@ -5,7 +5,7 @@ import { formatCOP } from '../../lib/format';
 import type { PaymentMethod, WelcomeHubConfig } from '../../types';
 
 const DEFAULT_WELCOME: WelcomeHubConfig = {
-  mode: 'always',
+  mode: 'table_only',
   subtitle: 'Elige una opción para comenzar',
   showMenuBtn: true,
   showCallWaiter: true,

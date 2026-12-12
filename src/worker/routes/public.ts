@@ -28,7 +28,7 @@ const DEFAULT_FEATURES: TenantFeatures = {
 };
 
 const DEFAULT_WELCOME_CONFIG: WelcomeHubConfig = {
-  mode: 'always',
+  mode: 'table_only',
   subtitle: 'Elige una opción para comenzar',
   showMenuBtn: true,
   showCallWaiter: true,

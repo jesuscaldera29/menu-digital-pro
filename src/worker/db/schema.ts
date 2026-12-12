@@ -74,7 +74,7 @@ export const tenants = sqliteTable(
       .notNull()
       .default(
         JSON.stringify({
-          mode: 'always',
+          mode: 'table_only',
           subtitle: 'Elige una opción para comenzar',
           showMenuBtn: true,
           showCallWaiter: true,

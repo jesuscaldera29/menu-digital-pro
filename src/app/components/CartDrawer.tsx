@@ -273,7 +273,7 @@ export function CartDrawer({
               </div>
 
               {/* Tipo de entrega */}
-              <div className={`grid gap-2 ${tenant.features?.tableQr ? 'grid-cols-3' : 'grid-cols-2'}`}>
+              <div className={`grid gap-2 ${initialTable && tenant.features?.tableQr ? 'grid-cols-3' : 'grid-cols-2'}`}>
                 <button
                   type="button"
                   onClick={() => setDeliveryType('delivery')}
@@ -296,7 +296,7 @@ export function CartDrawer({
                 >
                   <Store className="h-3.5 w-3.5" /> Recoger
                 </button>
-                {tenant.features?.tableQr && (
+                {initialTable && tenant.features?.tableQr && (
                   <button
                     type="button"
                     onClick={() => setDeliveryType('table')}
