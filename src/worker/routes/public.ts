@@ -15,6 +15,7 @@ import {
   tenants,
 } from '../db/schema';
 import { getStoreOpenStatus } from '../lib/hours';
+import { extractToken, verifyToken } from '../lib/auth';
 import { resolveTenant } from '../lib/tenant';
 import type { Env, PaymentMethodConfig, TenantFeatures, WelcomeHubConfig } from '../types';
 
@@ -399,6 +400,9 @@ publicRoutes.post('/orders', async (c) => {
   const orderNumber = `ORD-${shortNum}`;
   const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
 
+  const staffToken = extractToken(c);
+  const staffUser = staffToken ? await verifyToken(staffToken, c.env) : null;
+
   await db.insert(orders).values({
     id: orderId,
     tenantId: tenant.id,
@@ -412,6 +416,7 @@ publicRoutes.post('/orders', async (c) => {
     deliveryNotes: parsed.data.deliveryNotes.trim(),
     paymentMethod: parsed.data.paymentMethod,
     paymentStatus: 'pending',
+    createdByName: staffUser?.name || null,
     subtotal,
     deliveryFee,
     discountAmount,

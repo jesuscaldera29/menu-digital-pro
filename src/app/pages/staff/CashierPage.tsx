@@ -13,6 +13,7 @@ interface CashierSummary {
   pendingAmount: number;
   pendingCount: number;
   byMethod: Record<string, number>;
+  byCollector?: Record<string, { count: number; total: number }>;
 }
 
 interface TableAlertRow {
@@ -225,6 +226,21 @@ export function CashierPage() {
                   ))
                 )}
               </div>
+              {summary.byCollector && Object.keys(summary.byCollector).length > 0 && (
+                <div className="mt-3 border-t border-stone-100 pt-2">
+                  <p className="text-[11px] font-semibold text-stone-500">Control por responsable</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {Object.entries(summary.byCollector).map(([name, info]) => (
+                      <span
+                        key={name}
+                        className="rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-bold text-emerald-800"
+                      >
+                        👤 {name}: {info.count} ({formatCOP(info.total)})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
@@ -397,6 +413,16 @@ export function CashierPage() {
                       {o.deliveryType === 'table' ? `Mesa ${o.tableNumber}` : o.customerName}
                     </span>
                     <span className="ml-2 text-stone-400">({o.paymentMethod})</span>
+                    {o.collectedByName && (
+                      <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                        💵 {o.collectedByName}
+                      </span>
+                    )}
+                    {o.deliveredByName && (
+                      <span className="ml-1 rounded bg-stone-100 px-1.5 py-0.5 text-[10px] font-semibold text-stone-600">
+                        ✅ {o.deliveredByName}
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-emerald-700">{formatCOP(o.total)}</span>

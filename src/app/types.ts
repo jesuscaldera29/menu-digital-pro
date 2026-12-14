@@ -156,6 +156,9 @@ export interface OrderDTO {
   paymentMethod: string;
   paymentStatus?: 'pending' | 'paid';
   paidAmount?: number | null;
+  createdByName?: string | null;
+  deliveredByName?: string | null;
+  collectedByName?: string | null;
   subtotal: number;
   deliveryFee: number;
   discountAmount: number;

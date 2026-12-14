@@ -283,6 +283,9 @@ export const orders = sqliteTable(
     paymentStatus: text('payment_status').notNull().default('pending'), // 'pending' | 'paid'
     paidAmount: integer('paid_amount'),
     paidAt: text('paid_at'),
+    createdByName: text('created_by_name'),
+    deliveredByName: text('delivered_by_name'),
+    collectedByName: text('collected_by_name'),
     subtotal: integer('subtotal').notNull(),
     deliveryFee: integer('delivery_fee').notNull().default(0),
     discountAmount: integer('discount_amount').notNull().default(0),

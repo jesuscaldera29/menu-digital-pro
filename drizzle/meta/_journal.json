@@ -36,6 +36,13 @@
       "when": 1797277997452,
       "tag": "0004_clear_goliath",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797281006334,
+      "tag": "0005_kind_scorpion",
+      "breakpoints": true
     }
   ]
 }

@@ -156,6 +156,25 @@ export function AdminOrdersPage() {
                         : '🏪 Recoge en tienda'}
                     </p>
                     <p className="mt-0.5">💳 Pago: {order.paymentMethod}</p>
+                    {(order.createdByName || order.deliveredByName || order.collectedByName) && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {order.createdByName && (
+                          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-semibold text-stone-600 ring-1 ring-stone-200">
+                            📝 Tomó: {order.createdByName}
+                          </span>
+                        )}
+                        {order.deliveredByName && (
+                          <span className="rounded bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                            ✅ Entregó: {order.deliveredByName}
+                          </span>
+                        )}
+                        {order.collectedByName && (
+                          <span className="rounded bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700">
+                            💵 Cobró: {order.collectedByName}
+                          </span>
+                        )}
+                      </div>
+                    )}
                     {order.deliveryNotes && (
                       <p className="mt-0.5 italic text-stone-500">📝 {order.deliveryNotes}</p>
                     )}

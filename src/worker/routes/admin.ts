@@ -310,7 +310,11 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
 
   await db
     .update(orders)
-    .set({ status: parsed.data.status, updatedAt: new Date().toISOString() })
+    .set({
+      status: parsed.data.status,
+      updatedAt: new Date().toISOString(),
+      ...(nextStatus === 'entregado' ? { deliveredByName: user.name } : {}),
+    })
     .where(eq(orders.id, orderId));
 
   // Notificar al cliente si activó push en la página de seguimiento
@@ -362,8 +366,11 @@ adminRoutes.post(
         paymentMethod: parsed.data.paymentMethod,
         paidAmount: parsed.data.paidAmount,
         paidAt: now,
+        collectedByName: user.name,
         updatedAt: now,
-        ...(parsed.data.markDelivered ? { status: 'entregado' } : {}),
+        ...(parsed.data.markDelivered
+          ? { status: 'entregado', deliveredByName: user.name }
+          : {}),
       })
       .where(eq(orders.id, orderId));
 
@@ -406,8 +413,13 @@ adminRoutes.get(
   );
 
   const byMethod: Record<string, number> = {};
+  const byCollector: Record<string, { count: number; total: number }> = {};
   for (const o of paidToday) {
     byMethod[o.paymentMethod] = (byMethod[o.paymentMethod] || 0) + o.total;
+    const who = o.collectedByName || 'Sin asignar';
+    if (!byCollector[who]) byCollector[who] = { count: 0, total: 0 };
+    byCollector[who].count += 1;
+    byCollector[who].total += o.total;
   }
 
   return c.json({
@@ -416,6 +428,7 @@ adminRoutes.get(
     pendingAmount: pendingToday.reduce((acc, o) => acc + o.total, 0),
     pendingCount: pendingToday.length,
     byMethod,
+    byCollector,
   });
 });
 
@@ -557,6 +570,7 @@ adminRoutes.post(
       (o) => o.status !== 'cancelado' && o.paymentStatus !== 'paid',
     );
     const now = new Date().toISOString();
+    const user = c.get('user');
 
     for (const o of toClose) {
       await db
@@ -566,6 +580,8 @@ adminRoutes.post(
           paymentMethod,
           paidAmount: o.total,
           paidAt: now,
+          collectedByName: user.name,
+          deliveredByName: o.deliveredByName || user.name,
           status: 'entregado',
           updatedAt: now,
         })
