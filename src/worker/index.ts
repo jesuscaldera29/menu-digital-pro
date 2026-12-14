@@ -1,5 +1,9 @@
+import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { logger } from 'hono/logger';
+import { getDb } from './db';
+import { tenants } from './db/schema';
+import { resolveTenant } from './lib/tenant';
 import { adminRoutes } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
@@ -50,10 +54,60 @@ app.get('/media/*', async (c) => {
   return new Response(obj.body, { headers });
 });
 
-// Fallback a Workers Static Assets (SPA)
+app.get('/robots.txt', (c) => {
+  const origin = new URL(c.req.url).origin;
+  return c.text(`User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /superadmin\nSitemap: ${origin}/sitemap.xml\n`);
+});
+
+app.get('/sitemap.xml', async (c) => {
+  const db = getDb(c.env.DB);
+  const origin = new URL(c.req.url).origin;
+  const activeTenants = await db
+    .select({ slug: tenants.slug, customDomain: tenants.customDomain, updatedAt: tenants.updatedAt })
+    .from(tenants)
+    .where(eq(tenants.isActive, true))
+    .all();
+
+  const urls = activeTenants
+    .map((t) => {
+      const loc = t.customDomain ? `https://${t.customDomain}` : `${origin}/m/${t.slug}`;
+      return `<url><loc>${loc}</loc><changefreq>daily</changefreq><priority>0.9</priority></url>`;
+    })
+    .join('');
+
+  return c.body(
+    `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>`,
+    200,
+    { 'Content-Type': 'application/xml; charset=utf-8' },
+  );
+});
+
+// Fallback a Workers Static Assets (SPA) con SEO dinámico por negocio
 app.all('*', async (c) => {
   if (c.env.ASSETS) {
-    return c.env.ASSETS.fetch(c.req.raw);
+    const assetRes = await c.env.ASSETS.fetch(c.req.raw);
+    const contentType = assetRes.headers.get('content-type') || '';
+    if (c.req.method === 'GET' && contentType.includes('text/html')) {
+      const path = c.req.path;
+      const slugMatch = path.match(/^\/m\/([^/]+)/);
+      const db = getDb(c.env.DB);
+      const tenant = await resolveTenant(c, db, slugMatch?.[1]).catch(() => null);
+      if (tenant) {
+        const html = await assetRes.text();
+        const title = `${tenant.name} — Menú Digital y Pedidos en Línea`;
+        const desc = tenant.tagline || `Pide en línea en ${tenant.name} rápido y sin filas.`;
+        const escapedTitle = title.replace(/"/g, '&quot;');
+        const escapedDesc = desc.replace(/"/g, '&quot;');
+        const metaTags = `<meta name="description" content="${escapedDesc}" /><meta property="og:title" content="${escapedTitle}" /><meta property="og:description" content="${escapedDesc}" />${tenant.logoUrl ? `<meta property="og:image" content="${tenant.logoUrl}" />` : ''}`;
+        const updatedHtml = html
+          .replace('<title>Menú Digital Pro</title>', `<title>${escapedTitle}</title>${metaTags}`);
+        return new Response(updatedHtml, {
+          status: assetRes.status,
+          headers: assetRes.headers,
+        });
+      }
+    }
+    return assetRes;
   }
   return c.notFound();
 });

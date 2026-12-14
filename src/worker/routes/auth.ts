@@ -93,7 +93,8 @@ authRoutes.post('/login', async (c) => {
 });
 
 authRoutes.post('/logout', (c) => {
-  c.header('Set-Cookie', buildClearSessionCookie());
+  const isSecure = c.req.url.startsWith('https://');
+  c.header('Set-Cookie', buildClearSessionCookie(isSecure));
   return c.json({ ok: true });
 });
 

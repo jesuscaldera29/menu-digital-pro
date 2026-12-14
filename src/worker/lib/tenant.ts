@@ -8,7 +8,8 @@ import type { Env } from '../types';
  * Resuelve el negocio (tenant) por:
  * 1. Parámetro explícito ?tenant=slug o header X-Tenant-Slug
  * 2. Dominio personalizado (Host header) -> tenants.custom_domain
- * 3. Fallback al negocio 'demo' si existe (útil en desarrollo local)
+ * 3. Subdominio automático (ej. burgerdemo.menu-pro.com -> slug 'burgerdemo')
+ * 4. Fallback al negocio 'demo' si existe
  */
 export async function resolveTenant(
   c: Context<{ Bindings: Env }>,
@@ -41,6 +42,13 @@ export async function resolveTenant(
       .where(eq(tenants.customDomain, hostname))
       .get();
     if (byDomain) return byDomain;
+
+    const parts = hostname.split('.');
+    if (parts.length >= 3 && parts[0] !== 'www') {
+      const subSlug = parts[0];
+      const bySub = await db.select().from(tenants).where(eq(tenants.slug, subSlug)).get();
+      if (bySub) return bySub;
+    }
   }
 
   return db.select().from(tenants).where(eq(tenants.slug, 'demo')).get();

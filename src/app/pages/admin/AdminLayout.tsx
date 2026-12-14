@@ -44,9 +44,9 @@ export function AdminLayout() {
   }, [navigate]);
 
   async function handleLogout() {
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setStoredToken(null);
-    navigate('/login');
+    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    window.location.replace('/login');
   }
 
   if (loading) {
@@ -115,9 +115,9 @@ export function AdminLayout() {
               type="button"
               onClick={handleLogout}
               title="Cerrar sesión"
-              className="rounded-xl p-2 text-stone-500 hover:bg-stone-100 hover:text-stone-800"
+              className="inline-flex items-center gap-1 rounded-xl bg-stone-100 px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-red-50 hover:text-red-700"
             >
-              <LogOut className="h-4 w-4" />
+              <LogOut className="h-3.5 w-3.5" /> Salir
             </button>
           </div>
         </div>

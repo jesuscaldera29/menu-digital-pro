@@ -164,6 +164,15 @@ export function buildSessionCookie(token: string, isSecure: boolean): string {
   return parts.join('; ');
 }
 
-export function buildClearSessionCookie(): string {
-  return `${AUTH_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function buildClearSessionCookie(isSecure = true): string {
+  const parts = [
+    `${AUTH_COOKIE_NAME}=`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    'Max-Age=0',
+    'Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+  ];
+  if (isSecure) parts.push('Secure');
+  return parts.join('; ');
 }
