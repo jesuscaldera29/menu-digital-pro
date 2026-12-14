@@ -99,7 +99,7 @@ export function AdminLayout() {
 
             {tenant?.slug && (
               <Link
-                to={`/m/${tenant.slug}`}
+                to={`/${tenant.slug}`}
                 target="_blank"
                 className="hidden items-center gap-1 rounded-xl bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-200 sm:inline-flex"
               >

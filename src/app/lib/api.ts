@@ -17,13 +17,36 @@ export function setStoredToken(token: string | null) {
   }
 }
 
+const RESERVED_PATHS = new Set([
+  'login',
+  'admin',
+  'superadmin',
+  'cocina',
+  'mesero',
+  'repartidor',
+  'caja',
+  'descargar',
+  'app',
+  'pedido',
+  'api',
+  'media',
+  'icons',
+  'assets',
+  'm',
+]);
+
 export function getTenantSlugFromLocation(): string | undefined {
   const params = new URLSearchParams(window.location.search);
   const q = params.get('tenant');
   if (q) return q;
 
-  const match = window.location.pathname.match(/^\/m\/([^/]+)/);
-  if (match) return match[1];
+  const legacyMatch = window.location.pathname.match(/^\/m\/([^/]+)/);
+  if (legacyMatch) return legacyMatch[1];
+
+  const rootMatch = window.location.pathname.match(/^\/([^/]+)\/?$/);
+  if (rootMatch && !RESERVED_PATHS.has(rootMatch[1].toLowerCase())) {
+    return rootMatch[1];
+  }
   return undefined;
 }
 

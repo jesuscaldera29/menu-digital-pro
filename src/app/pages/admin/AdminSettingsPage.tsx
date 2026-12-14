@@ -61,6 +61,7 @@ const DEFAULT_DAYS: Record<DayKey, { open: string; close: string; closed: boolea
 export function AdminSettingsPage() {
   const [form, setForm] = useState({
     name: '',
+    slug: '',
     tagline: '',
     logoUrl: '',
     bannerUrl: '',
@@ -114,6 +115,7 @@ export function AdminSettingsPage() {
 
       setForm({
         name: String(t.name || ''),
+        slug: String(t.slug || ''),
         tagline: String(t.tagline || ''),
         logoUrl: String(t.logoUrl || ''),
         bannerUrl: String(t.bannerUrl || ''),
@@ -149,6 +151,7 @@ export function AdminSettingsPage() {
         method: 'PUT',
         body: JSON.stringify({
           name: form.name,
+          slug: form.slug.trim().toLowerCase(),
           tagline: form.tagline,
           logoUrl: form.logoUrl,
           bannerUrl: form.bannerUrl,
@@ -235,6 +238,33 @@ export function AdminSettingsPage() {
                 onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
                 className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
               />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-stone-600">
+                Enlace público del menú (Slug)
+              </label>
+              <div className="flex items-center overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+                <span className="px-3 text-xs font-semibold text-stone-500">
+                  {window.location.origin}/
+                </span>
+                <input
+                  type="text"
+                  required
+                  pattern="[a-z0-9-]+"
+                  value={form.slug}
+                  onChange={(e) =>
+                    setForm({
+                      ...form,
+                      slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+                    })
+                  }
+                  placeholder="mi-negocio"
+                  className="flex-1 bg-white px-3 py-2 text-sm font-bold text-stone-900 focus:outline-none"
+                />
+              </div>
+              <p className="mt-1 text-[11px] text-stone-400">
+                Solo minúsculas, números y guiones. Al cambiarlo se actualizan tus enlaces y QRs.
+              </p>
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block text-xs font-semibold text-stone-600">

@@ -145,6 +145,23 @@ export function SuperadminPage() {
     loadAll();
   }
 
+  async function updateSlug(id: string, currentSlug: string) {
+    const next = prompt(
+      'Nuevo enlace corto (slug) para este negocio (solo minúsculas, números y guiones, ej. burger-pro):',
+      currentSlug,
+    );
+    if (next === null || !next.trim()) return;
+    try {
+      await apiFetch(`/api/superadmin/tenants/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ slug: next.trim().toLowerCase() }),
+      });
+      loadAll();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo actualizar el slug');
+    }
+  }
+
   async function toggleActive(t: TenantRow) {
     await apiFetch(`/api/superadmin/tenants/${t.id}`, {
       method: 'PATCH',
@@ -510,7 +527,16 @@ export function SuperadminPage() {
                 <div className="flex items-start justify-between">
                   <div>
                     <h3 className="text-base font-extrabold text-stone-900">{t.name}</h3>
-                    <p className="text-xs text-stone-500">Slug: /m/{t.slug}</p>
+                    <div className="mt-0.5 flex items-center gap-2 text-xs text-stone-500">
+                      <span>Enlace: /{t.slug}</span>
+                      <button
+                        type="button"
+                        onClick={() => updateSlug(t.id, t.slug)}
+                        className="font-bold text-orange-600 hover:underline"
+                      >
+                        Editar slug
+                      </button>
+                    </div>
                   </div>
                   <button
                     type="button"
@@ -562,7 +588,7 @@ export function SuperadminPage() {
                     Pedidos: <b>{t.ordersCount}</b> • Ventas: <b>{formatCOP(t.revenueCop)}</b>
                   </span>
                   <Link
-                    to={`/m/${t.slug}`}
+                    to={`/${t.slug}`}
                     target="_blank"
                     className="inline-flex items-center gap-1 font-bold text-stone-800 hover:text-orange-600"
                   >

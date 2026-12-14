@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { getDb } from '../db';
 import { categories, orders, tenants, users } from '../db/schema';
@@ -143,7 +143,18 @@ superadminRoutes.patch('/tenants/:id', async (c) => {
     updatedAt: new Date().toISOString(),
   };
   if (parsed.data.name !== undefined) updateData.name = parsed.data.name.trim();
-  if (parsed.data.slug !== undefined) updateData.slug = parsed.data.slug.toLowerCase().trim();
+  if (parsed.data.slug !== undefined) {
+    const cleanSlug = parsed.data.slug.toLowerCase().trim();
+    const conflict = await db
+      .select({ id: tenants.id })
+      .from(tenants)
+      .where(and(eq(tenants.slug, cleanSlug), ne(tenants.id, id)))
+      .get();
+    if (conflict) {
+      return c.json({ error: `El slug "${cleanSlug}" ya está en uso por otro negocio` }, 400);
+    }
+    updateData.slug = cleanSlug;
+  }
   if (parsed.data.customDomain !== undefined) {
     updateData.customDomain = parsed.data.customDomain?.trim().toLowerCase() || null;
   }

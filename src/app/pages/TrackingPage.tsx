@@ -149,7 +149,7 @@ export function TrackingPage() {
               <BackButton
                 fallbackTo={
                   tenant?.slug
-                    ? `/m/${tenant.slug}${order.tableNumber ? `?mesa=${encodeURIComponent(order.tableNumber)}` : ''}`
+                    ? `/${tenant.slug}${order.tableNumber ? `?mesa=${encodeURIComponent(order.tableNumber)}` : ''}`
                     : '/'
                 }
                 className="mt-1"
@@ -347,7 +347,7 @@ export function TrackingPage() {
                 <Link
                   to={
                     tenant?.slug
-                      ? `/m/${tenant.slug}${order.tableNumber ? `?mesa=${encodeURIComponent(order.tableNumber)}` : ''}`
+                      ? `/${tenant.slug}${order.tableNumber ? `?mesa=${encodeURIComponent(order.tableNumber)}` : ''}`
                       : '/'
                   }
                   className="flex items-center justify-center rounded-2xl bg-white py-3 text-center text-xs font-bold text-stone-700 shadow-xs ring-1 ring-stone-200 transition hover:bg-stone-50 sm:text-sm"

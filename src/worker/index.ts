@@ -1,5 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { Hono } from 'hono';
+import { RESERVED_SLUGS } from './validators/schemas';
 import { logger } from 'hono/logger';
 import { getDb } from './db';
 import { tenants } from './db/schema';
@@ -70,7 +71,7 @@ app.get('/sitemap.xml', async (c) => {
 
   const urls = activeTenants
     .map((t) => {
-      const loc = t.customDomain ? `https://${t.customDomain}` : `${origin}/m/${t.slug}`;
+      const loc = t.customDomain ? `https://${t.customDomain}` : `${origin}/${t.slug}`;
       return `<url><loc>${loc}</loc><changefreq>daily</changefreq><priority>0.9</priority></url>`;
     })
     .join('');
@@ -89,9 +90,15 @@ app.all('*', async (c) => {
     const contentType = assetRes.headers.get('content-type') || '';
     if (c.req.method === 'GET' && contentType.includes('text/html')) {
       const path = c.req.path;
-      const slugMatch = path.match(/^\/m\/([^/]+)/);
+      const legacyMatch = path.match(/^\/m\/([^/]+)/);
+      const rootMatch = path.match(/^\/([^/]+)\/?$/);
+      const candidateSlug =
+        legacyMatch?.[1] ||
+        (rootMatch?.[1] && !RESERVED_SLUGS.includes(rootMatch[1].toLowerCase())
+          ? rootMatch[1]
+          : undefined);
       const db = getDb(c.env.DB);
-      const tenant = await resolveTenant(c, db, slugMatch?.[1]).catch(() => null);
+      const tenant = await resolveTenant(c, db, candidateSlug).catch(() => null);
       if (tenant) {
         const html = await assetRes.text();
         const title = `${tenant.name} — Menú Digital y Pedidos en Línea`;

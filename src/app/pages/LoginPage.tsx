@@ -96,7 +96,7 @@ export function LoginPage() {
 
         <div className="relative z-10 mx-auto max-w-xl lg:mx-0">
           <div className="flex items-center gap-2.5">
-            <BackButton fallbackTo="/m/demo" variant="glass" />
+            <BackButton fallbackTo="/demo" variant="glass" />
             <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2 backdrop-blur-sm">
               {branding.logoUrl ? (
                 <img
@@ -241,7 +241,7 @@ export function LoginPage() {
             <Link to="/descargar" className="font-bold text-stone-700 hover:text-orange-600">
               📱 Descargar App (Android / iOS)
             </Link>
-            <Link to="/m/demo" className="font-bold text-orange-600 hover:underline">
+            <Link to="/demo" className="font-bold text-orange-600 hover:underline">
               Ver menú demo →
             </Link>
           </div>

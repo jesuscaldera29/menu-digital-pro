@@ -48,6 +48,7 @@ export function App() {
         <Route path="/caja" element={<CashierPage />} />
 
         <Route path="/superadmin" element={<SuperadminPage />} />
+        <Route path="/:slug" element={<MenuPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

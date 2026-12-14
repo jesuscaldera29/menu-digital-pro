@@ -110,7 +110,7 @@ export function AdminNotificationsPage() {
               type="text"
               value={form.url}
               onChange={(e) => setForm({ ...form, url: e.target.value })}
-              placeholder="Ruta al tocar (opcional, ej. /m/demo)"
+              placeholder="Ruta al tocar (opcional, ej. /demo)"
               className="rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
             />
           </div>

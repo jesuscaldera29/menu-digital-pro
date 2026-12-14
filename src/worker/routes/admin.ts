@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { getDb } from '../db';
 import {
@@ -1112,12 +1112,26 @@ adminRoutes.put('/settings', requireAdmin, async (c) => {
   if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
 
   const db = getDb(c.env.DB);
+  const updatePayload: Record<string, unknown> = {
+    ...parsed.data,
+    updatedAt: new Date().toISOString(),
+  };
+  if (parsed.data.slug !== undefined) {
+    const cleanSlug = parsed.data.slug.toLowerCase().trim();
+    const conflict = await db
+      .select({ id: tenants.id })
+      .from(tenants)
+      .where(and(eq(tenants.slug, cleanSlug), ne(tenants.id, tenantId)))
+      .get();
+    if (conflict) {
+      return c.json({ error: `El enlace "/${cleanSlug}" ya está en uso por otro negocio` }, 400);
+    }
+    updatePayload.slug = cleanSlug;
+  }
+
   await db
     .update(tenants)
-    .set({
-      ...parsed.data,
-      updatedAt: new Date().toISOString(),
-    })
+    .set(updatePayload)
     .where(eq(tenants.id, tenantId));
 
   return c.json({ ok: true });
@@ -1207,7 +1221,7 @@ adminRoutes.post('/push/send', requireAdmin, async (c) => {
           {
             title: body.title!.trim(),
             body: body.body!.trim(),
-            url: body.url?.trim() || (sub.role === 'admin' ? '/admin/pedidos' : `/m/${tenant?.slug || 'demo'}`),
+            url: body.url?.trim() || (sub.role === 'admin' ? '/admin/pedidos' : `/${tenant?.slug || 'demo'}`),
             tag: `manual-${Date.now()}`,
             icon: tenant?.logoUrl || '/icons/icon-192.svg',
             badge: '/icons/icon-192.svg',

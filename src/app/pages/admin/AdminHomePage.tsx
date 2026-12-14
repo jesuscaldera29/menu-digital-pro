@@ -46,7 +46,7 @@ export function AdminHomePage() {
 
   const publicUrl = data.tenant?.customDomain
     ? `https://${data.tenant.customDomain}`
-    : `${window.location.origin}/m/${data.tenant?.slug || 'demo'}`;
+    : `${window.location.origin}/${data.tenant?.slug || 'demo'}`;
 
   const qrTargetUrl = qrTable ? `${publicUrl}?mesa=${encodeURIComponent(qrTable)}` : publicUrl;
 

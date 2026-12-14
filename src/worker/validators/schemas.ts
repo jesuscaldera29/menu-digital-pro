@@ -104,8 +104,38 @@ export const updateOrderStatusSchema = z.object({
   status: z.enum(['recibido', 'en_preparacion', 'en_camino', 'entregado', 'cancelado']),
 });
 
+export const RESERVED_SLUGS = [
+  'login',
+  'admin',
+  'superadmin',
+  'cocina',
+  'mesero',
+  'repartidor',
+  'caja',
+  'descargar',
+  'app',
+  'pedido',
+  'api',
+  'media',
+  'icons',
+  'assets',
+  'm',
+  'robots.txt',
+  'sitemap.xml',
+  'manifest.json',
+  'sw.js',
+];
+
+const slugSchema = z
+  .string()
+  .min(2)
+  .max(60)
+  .regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones')
+  .refine((val) => !RESERVED_SLUGS.includes(val.toLowerCase()), 'Ese enlace está reservado por el sistema');
+
 export const tenantSettingsSchema = z.object({
   name: z.string().min(2).max(120),
+  slug: slugSchema.optional(),
   tagline: z.string().max(200).optional().default(''),
   logoUrl: z.string().optional().default(''),
   bannerUrl: z.string().optional().default(''),
@@ -122,11 +152,7 @@ export const tenantSettingsSchema = z.object({
 
 export const superadminTenantSchema = z.object({
   name: z.string().min(2).max(120),
-  slug: z
-    .string()
-    .min(2)
-    .max(60)
-    .regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones'),
+  slug: slugSchema,
   customDomain: z.string().max(150).nullable().optional(),
   whatsappNumber: z.string().max(30).optional().default(''),
   plan: z.enum(['free', 'pro', 'enterprise']).optional().default('pro'),
