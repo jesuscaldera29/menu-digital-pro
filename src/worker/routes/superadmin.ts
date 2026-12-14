@@ -184,6 +184,11 @@ async function readPlatformBranding(media: R2Bucket) {
     logoUrl: null as string | null,
     apkUrl: null as string | null,
     apkVersion: '1.1.0',
+    salesWhatsapp: '573000000000',
+    metaPixelId: '',
+    tiktokPixelId: '',
+    paymentLinkUrl: '',
+    monthlyPriceCop: 99000,
   };
   try {
     const obj = await media.get('platform/branding.json');
@@ -194,6 +199,11 @@ async function readPlatformBranding(media: R2Bucket) {
         logoUrl: parsed.logoUrl || null,
         apkUrl: parsed.apkUrl || null,
         apkVersion: parsed.apkVersion?.trim() || defaults.apkVersion,
+        salesWhatsapp: parsed.salesWhatsapp?.trim() || defaults.salesWhatsapp,
+        metaPixelId: parsed.metaPixelId?.trim() || '',
+        tiktokPixelId: parsed.tiktokPixelId?.trim() || '',
+        paymentLinkUrl: parsed.paymentLinkUrl?.trim() || '',
+        monthlyPriceCop: Number(parsed.monthlyPriceCop) || 99000,
       };
     }
   } catch {
@@ -268,6 +278,11 @@ superadminRoutes.patch('/branding', async (c) => {
     appName?: string;
     logoUrl?: string | null;
     apkVersion?: string;
+    salesWhatsapp?: string;
+    metaPixelId?: string;
+    tiktokPixelId?: string;
+    paymentLinkUrl?: string;
+    monthlyPriceCop?: number;
   } | null;
   const current = await readPlatformBranding(c.env.MEDIA);
   const updated = {
@@ -275,9 +290,71 @@ superadminRoutes.patch('/branding', async (c) => {
     logoUrl: body?.logoUrl !== undefined ? body.logoUrl : current.logoUrl,
     apkUrl: current.apkUrl,
     apkVersion: body?.apkVersion?.trim() || current.apkVersion,
+    salesWhatsapp:
+      body?.salesWhatsapp !== undefined
+        ? body.salesWhatsapp.trim() || current.salesWhatsapp
+        : current.salesWhatsapp,
+    metaPixelId: body?.metaPixelId !== undefined ? body.metaPixelId.trim() : current.metaPixelId,
+    tiktokPixelId:
+      body?.tiktokPixelId !== undefined ? body.tiktokPixelId.trim() : current.tiktokPixelId,
+    paymentLinkUrl:
+      body?.paymentLinkUrl !== undefined ? body.paymentLinkUrl.trim() : current.paymentLinkUrl,
+    monthlyPriceCop:
+      body?.monthlyPriceCop !== undefined && Number(body.monthlyPriceCop) > 0
+        ? Math.round(Number(body.monthlyPriceCop))
+        : current.monthlyPriceCop,
   };
   await c.env.MEDIA.put('platform/branding.json', JSON.stringify(updated), {
     httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
   });
   return c.json(updated);
+});
+
+// --- PROSPECTOS / VENTAS DESDE LANDING PAGE ---
+interface LeadRow {
+  id: string;
+  businessName: string;
+  contactName: string;
+  phone: string;
+  email: string;
+  city: string;
+  intent: 'buy' | 'contact';
+  status: string;
+  createdAt: string;
+}
+
+superadminRoutes.get('/leads', async (c) => {
+  let leads: LeadRow[] = [];
+  try {
+    const obj = await c.env.MEDIA.get('platform/leads.json');
+    if (obj) {
+      const parsed = await obj.json();
+      if (Array.isArray(parsed)) leads = parsed as LeadRow[];
+    }
+  } catch {
+    // ignore
+  }
+  return c.json({ leads }, 200, { 'Cache-Control': 'no-store' });
+});
+
+superadminRoutes.patch('/leads/:id', async (c) => {
+  const id = c.req.param('id');
+  const body = (await c.req.json().catch(() => null)) as { status?: string } | null;
+  let leads: LeadRow[] = [];
+  try {
+    const obj = await c.env.MEDIA.get('platform/leads.json');
+    if (obj) {
+      const parsed = await obj.json();
+      if (Array.isArray(parsed)) leads = parsed as LeadRow[];
+    }
+  } catch {
+    // ignore
+  }
+  const updated = leads.map((l) =>
+    l.id === id ? { ...l, status: body?.status || 'contactado' } : l,
+  );
+  await c.env.MEDIA.put('platform/leads.json', JSON.stringify(updated), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+  });
+  return c.json({ ok: true });
 });

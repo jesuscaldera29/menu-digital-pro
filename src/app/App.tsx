@@ -1,6 +1,9 @@
 import { Capacitor } from '@capacitor/core';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { apiFetch } from './lib/api';
 import { DownloadAppPage } from './pages/DownloadAppPage';
+import { LandingPage } from './pages/LandingPage';
 import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
 import { TrackingPage } from './pages/TrackingPage';
@@ -18,13 +21,35 @@ import { KitchenPage } from './pages/staff/KitchenPage';
 import { WaiterPage } from './pages/staff/WaiterPage';
 import { SuperadminPage } from './pages/superadmin/SuperadminPage';
 
-export function App() {
+function RootPage() {
   const isNative = Capacitor.isNativePlatform();
+  const [mode, setMode] = useState<'loading' | 'custom' | 'landing'>(
+    isNative ? 'landing' : 'loading',
+  );
 
+  useEffect(() => {
+    if (isNative) return;
+    apiFetch<{ isCustomDomain?: boolean }>('/api/public/platform')
+      .then((res) => setMode(res.isCustomDomain ? 'custom' : 'landing'))
+      .catch(() => setMode('landing'));
+  }, [isNative]);
+
+  if (isNative) return <Navigate to="/login" replace />;
+  if (mode === 'loading') {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-stone-50">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
+      </div>
+    );
+  }
+  return mode === 'custom' ? <MenuPage /> : <LandingPage />;
+}
+
+export function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={isNative ? <Navigate to="/login" replace /> : <MenuPage />} />
+        <Route path="/" element={<RootPage />} />
         <Route path="/m/:slug" element={<MenuPage />} />
         <Route path="/pedido/:token" element={<TrackingPage />} />
         <Route path="/login" element={<LoginPage />} />

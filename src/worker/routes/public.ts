@@ -560,11 +560,36 @@ publicRoutes.post('/table-alerts', async (c) => {
 });
 
 publicRoutes.get('/platform', async (c) => {
+  const rawHost = c.req.header('Host') || '';
+  const hostname = rawHost.split(':')[0].toLowerCase().trim();
+  let isCustomDomain = false;
+
+  if (
+    hostname &&
+    hostname !== 'localhost' &&
+    hostname !== '127.0.0.1' &&
+    !hostname.endsWith('.workers.dev')
+  ) {
+    const db = getDb(c.env.DB);
+    const byDomain = await db
+      .select({ id: tenants.id })
+      .from(tenants)
+      .where(eq(tenants.customDomain, hostname))
+      .get();
+    if (byDomain) isCustomDomain = true;
+  }
+
   const defaults = {
     appName: 'Menú Digital Pro',
     logoUrl: null as string | null,
     apkUrl: null as string | null,
     apkVersion: '1.1.0',
+    salesWhatsapp: '573000000000',
+    metaPixelId: '',
+    tiktokPixelId: '',
+    paymentLinkUrl: '',
+    monthlyPriceCop: 99000,
+    isCustomDomain,
   };
   try {
     const obj = await c.env.MEDIA.get('platform/branding.json');
@@ -576,6 +601,12 @@ publicRoutes.get('/platform', async (c) => {
           logoUrl: parsed.logoUrl || null,
           apkUrl: parsed.apkUrl || null,
           apkVersion: parsed.apkVersion?.trim() || defaults.apkVersion,
+          salesWhatsapp: parsed.salesWhatsapp?.trim() || defaults.salesWhatsapp,
+          metaPixelId: parsed.metaPixelId?.trim() || '',
+          tiktokPixelId: parsed.tiktokPixelId?.trim() || '',
+          paymentLinkUrl: parsed.paymentLinkUrl?.trim() || '',
+          monthlyPriceCop: Number(parsed.monthlyPriceCop) || 99000,
+          isCustomDomain,
         },
         200,
         { 'Cache-Control': 'no-store' },
@@ -585,4 +616,49 @@ publicRoutes.get('/platform', async (c) => {
     // fallback to defaults
   }
   return c.json(defaults, 200, { 'Cache-Control': 'no-store' });
+});
+
+publicRoutes.post('/leads', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    businessName?: string;
+    contactName?: string;
+    phone?: string;
+    email?: string;
+    city?: string;
+    intent?: 'buy' | 'contact';
+  } | null;
+
+  if (!body?.businessName?.trim() || !body?.phone?.trim()) {
+    return c.json({ error: 'Ingresa el nombre de tu negocio y tu WhatsApp' }, 400);
+  }
+
+  const lead = {
+    id: crypto.randomUUID(),
+    businessName: body.businessName.trim().slice(0, 120),
+    contactName: (body.contactName || '').trim().slice(0, 100),
+    phone: body.phone.trim().slice(0, 30),
+    email: (body.email || '').trim().slice(0, 120),
+    city: (body.city || '').trim().slice(0, 80),
+    intent: body.intent === 'buy' ? 'buy' : 'contact',
+    status: 'nuevo',
+    createdAt: new Date().toISOString(),
+  };
+
+  let existing: Array<typeof lead> = [];
+  try {
+    const obj = await c.env.MEDIA.get('platform/leads.json');
+    if (obj) {
+      const parsed = await obj.json();
+      if (Array.isArray(parsed)) existing = parsed as Array<typeof lead>;
+    }
+  } catch {
+    // ignore
+  }
+
+  const nextLeads = [lead, ...existing].slice(0, 500);
+  await c.env.MEDIA.put('platform/leads.json', JSON.stringify(nextLeads), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+  });
+
+  return c.json({ ok: true, id: lead.id }, 201);
 });

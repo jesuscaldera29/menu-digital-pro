@@ -65,14 +65,44 @@ export function SuperadminPage() {
     logoUrl: string | null;
     apkUrl: string | null;
     apkVersion: string;
+    salesWhatsapp: string;
+    metaPixelId: string;
+    tiktokPixelId: string;
+    paymentLinkUrl: string;
+    monthlyPriceCop: number;
   }>({
     appName: 'Menú Digital Pro',
     logoUrl: null,
     apkUrl: null,
     apkVersion: '1.1.0',
+    salesWhatsapp: '573000000000',
+    metaPixelId: '',
+    tiktokPixelId: '',
+    paymentLinkUrl: '',
+    monthlyPriceCop: 99000,
   });
   const [appNameDraft, setAppNameDraft] = useState('Menú Digital Pro');
   const [apkVersionDraft, setApkVersionDraft] = useState('1.1.0');
+  const [marketingDraft, setMarketingDraft] = useState({
+    salesWhatsapp: '573000000000',
+    metaPixelId: '',
+    tiktokPixelId: '',
+    paymentLinkUrl: '',
+    monthlyPriceCop: 99000,
+  });
+  const [leads, setLeads] = useState<
+    Array<{
+      id: string;
+      businessName: string;
+      contactName: string;
+      phone: string;
+      email: string;
+      city: string;
+      intent: string;
+      status: string;
+      createdAt: string;
+    }>
+  >([]);
   const [brandingBusy, setBrandingBusy] = useState(false);
   const [brandingMsg, setBrandingMsg] = useState<string | null>(null);
 
@@ -80,24 +110,33 @@ export function SuperadminPage() {
     Promise.all([
       apiFetch<typeof stats>('/api/superadmin/stats'),
       apiFetch<{ tenants: TenantRow[] }>('/api/superadmin/tenants'),
-      apiFetch<{
-        appName: string;
-        logoUrl: string | null;
-        apkUrl: string | null;
-        apkVersion: string;
-      }>('/api/public/platform').catch(() => ({
+      apiFetch<typeof branding>('/api/public/platform').catch(() => ({
         appName: 'Menú Digital Pro',
         logoUrl: null,
         apkUrl: null,
         apkVersion: '1.1.0',
+        salesWhatsapp: '573000000000',
+        metaPixelId: '',
+        tiktokPixelId: '',
+        paymentLinkUrl: '',
+        monthlyPriceCop: 99000,
       })),
+      apiFetch<{ leads: typeof leads }>('/api/superadmin/leads').catch(() => ({ leads: [] })),
     ])
-      .then(([s, t, b]) => {
+      .then(([s, t, b, l]) => {
         setStats(s);
         setTenants(t.tenants);
         setBranding(b);
         setAppNameDraft(b.appName);
         setApkVersionDraft(b.apkVersion || '1.1.0');
+        setMarketingDraft({
+          salesWhatsapp: b.salesWhatsapp || '573000000000',
+          metaPixelId: b.metaPixelId || '',
+          tiktokPixelId: b.tiktokPixelId || '',
+          paymentLinkUrl: b.paymentLinkUrl || '',
+          monthlyPriceCop: b.monthlyPriceCop || 99000,
+        });
+        setLeads(l.leads || []);
       })
       .catch(() => navigate('/login'));
   }, [navigate]);
@@ -266,6 +305,38 @@ export function SuperadminPage() {
     } finally {
       setBrandingBusy(false);
     }
+  }
+
+  async function handleSaveMarketing(e: React.FormEvent) {
+    e.preventDefault();
+    setBrandingBusy(true);
+    setBrandingMsg(null);
+    try {
+      const updated = await apiFetch<typeof branding>('/api/superadmin/branding', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          salesWhatsapp: marketingDraft.salesWhatsapp,
+          metaPixelId: marketingDraft.metaPixelId,
+          tiktokPixelId: marketingDraft.tiktokPixelId,
+          paymentLinkUrl: marketingDraft.paymentLinkUrl,
+          monthlyPriceCop: Number(marketingDraft.monthlyPriceCop) || 99000,
+        }),
+      });
+      setBranding(updated);
+      setBrandingMsg('✅ Configuración de Landing, Píxeles y Ventas guardada.');
+    } catch (err) {
+      setBrandingMsg(err instanceof Error ? err.message : 'Error guardando marketing');
+    } finally {
+      setBrandingBusy(false);
+    }
+  }
+
+  async function markLeadStatus(id: string, status: string) {
+    await apiFetch(`/api/superadmin/leads/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status }),
+    });
+    loadAll();
   }
 
   async function handleResetLogo() {
@@ -439,6 +510,128 @@ export function SuperadminPage() {
               </Link>
             </div>
           </div>
+
+          {/* Configuración de Landing Page, Píxeles y Ventas */}
+          <form
+            onSubmit={handleSaveMarketing}
+            className="mt-4 space-y-3 rounded-xl border border-stone-200 bg-stone-50 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-extrabold text-stone-900">
+                Landing de Ventas (/), Meta Pixel & TikTok Pixel
+              </p>
+              <Link
+                to="/"
+                target="_blank"
+                className="inline-flex items-center gap-1 text-xs font-bold text-orange-600 hover:underline"
+              >
+                Ver Landing Page <ExternalLink className="h-3 w-3" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              <input
+                type="text"
+                value={marketingDraft.salesWhatsapp}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, salesWhatsapp: e.target.value })
+                }
+                placeholder="WhatsApp Ventas (ej. 57300...)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="number"
+                value={marketingDraft.monthlyPriceCop}
+                onChange={(e) =>
+                  setMarketingDraft({
+                    ...marketingDraft,
+                    monthlyPriceCop: Number(e.target.value) || 99000,
+                  })
+                }
+                placeholder="Precio mensual COP (99000)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.paymentLinkUrl}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, paymentLinkUrl: e.target.value })
+                }
+                placeholder="Link de pago Wompi/Bold (opcional)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.metaPixelId}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, metaPixelId: e.target.value })
+                }
+                placeholder="Meta Ads Pixel ID (ej. 1234567890)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.tiktokPixelId}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, tiktokPixelId: e.target.value })
+                }
+                placeholder="TikTok Ads Pixel ID (ej. C1234ABCD)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <button
+                type="submit"
+                disabled={brandingBusy}
+                className="rounded-lg bg-stone-900 px-3 py-2 text-xs font-extrabold text-white hover:bg-stone-800"
+              >
+                Guardar Ventas y Píxeles
+              </button>
+            </div>
+          </form>
+
+          {leads.length > 0 && (
+            <div className="mt-4 rounded-xl border border-stone-200 bg-white p-4">
+              <p className="mb-2 text-xs font-extrabold text-stone-900">
+                Prospectos / Solicitudes desde Landing ({leads.length})
+              </p>
+              <div className="max-h-52 space-y-2 overflow-y-auto">
+                {leads.map((l) => (
+                  <div
+                    key={l.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-stone-50 px-3 py-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-bold text-stone-900">{l.businessName}</span>
+                      {l.city && <span className="text-stone-500"> • {l.city}</span>}
+                      <p className="text-[11px] text-stone-600">
+                        📱 {l.phone} {l.contactName ? `(${l.contactName})` : ''}{' '}
+                        {l.email ? `• ${l.email}` : ''} •{' '}
+                        <span className="font-bold uppercase text-orange-600">{l.intent}</span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          l.status === 'nuevo'
+                            ? 'bg-orange-100 text-orange-700'
+                            : 'bg-emerald-100 text-emerald-700'
+                        }`}
+                      >
+                        {l.status}
+                      </span>
+                      {l.status === 'nuevo' && (
+                        <button
+                          type="button"
+                          onClick={() => markLeadStatus(l.id, 'contactado')}
+                          className="rounded-lg bg-stone-900 px-2 py-1 text-[10px] font-bold text-white"
+                        >
+                          Marcar contactado
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Crear Negocio */}
