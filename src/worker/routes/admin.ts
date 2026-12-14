@@ -317,15 +317,21 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
     })
     .where(eq(orders.id, orderId));
 
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  const pushIcon = tenant?.logoUrl?.trim() || '/icons/icon-192.svg';
+
   // Notificar al cliente si activó push en la página de seguimiento
   c.executionCtx.waitUntil(
     notifyOrderCustomer(db, c.env, orderId, {
       title: `Pedido ${existing.orderNumber}`,
       body: `Tu pedido ahora está: ${STATUS_LABELS[parsed.data.status] || parsed.data.status}`,
       url: `/pedido/${existing.trackingToken}`,
-      tag: `customer-order-${orderId}`,
+      tag: `customer-order-${orderId}-${Date.now()}`,
+      icon: pushIcon,
+      badge: '/icons/icon-192.svg',
       orderId,
       orderNumber: existing.orderNumber,
+      requireInteraction: true,
     }),
   );
 
@@ -375,14 +381,19 @@ adminRoutes.post(
       .where(eq(orders.id, orderId));
 
     if (parsed.data.markDelivered) {
+      const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+      const pushIcon = tenant?.logoUrl?.trim() || '/icons/icon-192.svg';
       c.executionCtx.waitUntil(
         notifyOrderCustomer(db, c.env, orderId, {
           title: `Pedido ${existing.orderNumber}`,
           body: `Tu pedido ahora está: ${STATUS_LABELS.entregado}`,
           url: `/pedido/${existing.trackingToken}`,
-          tag: `customer-order-${orderId}`,
+          tag: `customer-order-${orderId}-${Date.now()}`,
+          icon: pushIcon,
+          badge: '/icons/icon-192.svg',
           orderId,
           orderNumber: existing.orderNumber,
+          requireInteraction: true,
         }),
       );
     }

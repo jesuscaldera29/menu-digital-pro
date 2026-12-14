@@ -1,4 +1,4 @@
-const CACHE_NAME = 'menu-digital-pro-v1';
+const CACHE_NAME = 'menu-digital-pro-v2';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
