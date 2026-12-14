@@ -165,3 +165,67 @@ superadminRoutes.delete('/tenants/:id', async (c) => {
   await db.delete(tenants).where(eq(tenants.id, id));
   return c.json({ ok: true });
 });
+
+// --- MARCA Y LOGO PRINCIPAL DE LA PLATAFORMA (LOGIN) ---
+async function readPlatformBranding(media: R2Bucket) {
+  const defaults = { appName: 'Menú Digital Pro', logoUrl: null as string | null };
+  try {
+    const obj = await media.get('platform/branding.json');
+    if (obj) {
+      const parsed = (await obj.json()) as Partial<typeof defaults>;
+      return {
+        appName: parsed.appName?.trim() || defaults.appName,
+        logoUrl: parsed.logoUrl || null,
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return defaults;
+}
+
+superadminRoutes.post('/branding/logo', async (c) => {
+  const formData = await c.req.formData().catch(() => null);
+  const file = formData?.get('file');
+  if (!file || !(file instanceof File)) {
+    return c.json({ error: 'Archivo requerido (campo "file")' }, 400);
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    return c.json({ error: 'La imagen supera el límite de 5 MB' }, 400);
+  }
+
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
+  const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'svg'].includes(ext) ? ext : 'webp';
+  const key = `platform/logo-${Date.now()}.${safeExt}`;
+
+  await c.env.MEDIA.put(key, file.stream(), {
+    httpMetadata: {
+      contentType: file.type || (safeExt === 'svg' ? 'image/svg+xml' : 'image/webp'),
+      cacheControl: 'public, max-age=31536000, immutable',
+    },
+  });
+
+  const current = await readPlatformBranding(c.env.MEDIA);
+  const updated = { ...current, logoUrl: `/media/${key}` };
+  await c.env.MEDIA.put('platform/branding.json', JSON.stringify(updated), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+  });
+
+  return c.json(updated, 201);
+});
+
+superadminRoutes.patch('/branding', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    appName?: string;
+    logoUrl?: string | null;
+  } | null;
+  const current = await readPlatformBranding(c.env.MEDIA);
+  const updated = {
+    appName: body?.appName !== undefined ? body.appName.trim() || 'Menú Digital Pro' : current.appName,
+    logoUrl: body?.logoUrl !== undefined ? body.logoUrl : current.logoUrl,
+  };
+  await c.env.MEDIA.put('platform/branding.json', JSON.stringify(updated), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+  });
+  return c.json(updated);
+});

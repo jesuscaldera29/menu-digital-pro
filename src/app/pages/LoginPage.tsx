@@ -36,9 +36,19 @@ export function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [branding, setBranding] = useState<{ appName: string; logoUrl: string | null }>({
+    appName: 'Menú Digital Pro',
+    logoUrl: null,
+  });
 
   useEffect(() => {
-    document.title = 'Iniciar sesión — Menú Digital Pro';
+    document.title = `Iniciar sesión — ${branding.appName}`;
+  }, [branding.appName]);
+
+  useEffect(() => {
+    apiFetch<{ appName: string; logoUrl: string | null }>('/api/public/platform')
+      .then((res) => setBranding(res))
+      .catch(() => {});
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -85,10 +95,18 @@ export function LoginPage() {
 
         <div className="relative z-10 mx-auto max-w-xl lg:mx-0">
           <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2 backdrop-blur-sm">
-            <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500 text-sm font-black text-white shadow-sm">
-              MD
-            </span>
-            <span className="text-sm font-extrabold tracking-tight">Menú Digital Pro</span>
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt={branding.appName}
+                className="h-9 w-9 rounded-xl bg-white object-contain p-0.5 shadow-sm"
+              />
+            ) : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500 text-sm font-black text-white shadow-sm">
+                MD
+              </span>
+            )}
+            <span className="text-sm font-extrabold tracking-tight">{branding.appName}</span>
           </div>
 
           <h1 className="mt-5 text-2xl font-black tracking-tight sm:text-3xl lg:mt-10 lg:text-4xl">
@@ -124,11 +142,20 @@ export function LoginPage() {
       {/* Formulario de acceso */}
       <div className="flex items-center justify-center px-4 py-8 sm:px-6 lg:col-span-6 lg:p-12 xl:col-span-5">
         <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-xl shadow-stone-900/5 ring-1 ring-stone-200/80 sm:p-8">
-          <div className="mb-6">
-            <h2 className="text-2xl font-black tracking-tight text-stone-900">Iniciar sesión</h2>
-            <p className="mt-1 text-sm text-stone-500">
-              Ingresa con tu correo y contraseña para ir a tu panel
-            </p>
+          <div className="mb-6 flex items-center gap-3">
+            {branding.logoUrl && (
+              <img
+                src={branding.logoUrl}
+                alt={branding.appName}
+                className="h-12 w-12 shrink-0 rounded-2xl border border-stone-200 bg-white object-contain p-1 shadow-xs"
+              />
+            )}
+            <div>
+              <h2 className="text-2xl font-black tracking-tight text-stone-900">Iniciar sesión</h2>
+              <p className="mt-0.5 text-sm text-stone-500">
+                Ingresa con tu correo y contraseña para ir a tu panel
+              </p>
+            </div>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">

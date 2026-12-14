@@ -1,4 +1,4 @@
-import { Building2, ExternalLink, Globe, LogOut, Plus, ShieldCheck } from 'lucide-react';
+import { Building2, ExternalLink, Globe, Image as ImageIcon, LogOut, Plus, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { apiFetch, setStoredToken } from '../../lib/api';
@@ -59,15 +59,28 @@ export function SuperadminPage() {
     ownerPassword: '',
   });
   const [error, setError] = useState<string | null>(null);
+  const [branding, setBranding] = useState<{ appName: string; logoUrl: string | null }>({
+    appName: 'Menú Digital Pro',
+    logoUrl: null,
+  });
+  const [appNameDraft, setAppNameDraft] = useState('Menú Digital Pro');
+  const [brandingBusy, setBrandingBusy] = useState(false);
+  const [brandingMsg, setBrandingMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(() => {
     Promise.all([
       apiFetch<typeof stats>('/api/superadmin/stats'),
       apiFetch<{ tenants: TenantRow[] }>('/api/superadmin/tenants'),
+      apiFetch<{ appName: string; logoUrl: string | null }>('/api/public/platform').catch(() => ({
+        appName: 'Menú Digital Pro',
+        logoUrl: null,
+      })),
     ])
-      .then(([s, t]) => {
+      .then(([s, t, b]) => {
         setStats(s);
         setTenants(t.tenants);
+        setBranding(b);
+        setAppNameDraft(b.appName);
       })
       .catch(() => navigate('/login'));
   }, [navigate]);
@@ -158,6 +171,61 @@ export function SuperadminPage() {
     navigate('/login');
   }
 
+  async function handleUploadLogo(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBrandingBusy(true);
+    setBrandingMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const updated = await apiFetch<{ appName: string; logoUrl: string | null }>(
+        '/api/superadmin/branding/logo',
+        { method: 'POST', body: fd },
+      );
+      setBranding(updated);
+      setBrandingMsg('✅ Logo principal actualizado. Ya se ve en /login.');
+    } catch (err) {
+      setBrandingMsg(err instanceof Error ? err.message : 'Error subiendo logo');
+    } finally {
+      setBrandingBusy(false);
+    }
+  }
+
+  async function handleSaveAppName(e: React.FormEvent) {
+    e.preventDefault();
+    setBrandingBusy(true);
+    setBrandingMsg(null);
+    try {
+      const updated = await apiFetch<{ appName: string; logoUrl: string | null }>(
+        '/api/superadmin/branding',
+        { method: 'PATCH', body: JSON.stringify({ appName: appNameDraft }) },
+      );
+      setBranding(updated);
+      setBrandingMsg('✅ Nombre de plataforma actualizado.');
+    } catch (err) {
+      setBrandingMsg(err instanceof Error ? err.message : 'Error guardando nombre');
+    } finally {
+      setBrandingBusy(false);
+    }
+  }
+
+  async function handleResetLogo() {
+    setBrandingBusy(true);
+    setBrandingMsg(null);
+    try {
+      const updated = await apiFetch<{ appName: string; logoUrl: string | null }>(
+        '/api/superadmin/branding',
+        { method: 'PATCH', body: JSON.stringify({ logoUrl: null }) },
+      );
+      setBranding(updated);
+      setBrandingMsg('✅ Logo restaurado al predeterminado (MD).');
+    } finally {
+      setBrandingBusy(false);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-stone-50 p-4 pb-16">
       <div className="mx-auto max-w-5xl space-y-6">
@@ -202,6 +270,76 @@ export function SuperadminPage() {
             </div>
           </div>
         )}
+
+        {/* Logo Principal y Marca de Login */}
+        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
+            <ImageIcon className="h-4 w-4 text-orange-600" /> Logo Principal y Marca (Pantalla Login)
+          </h2>
+          <div className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-4">
+              {branding.logoUrl ? (
+                <img
+                  src={branding.logoUrl}
+                  alt={branding.appName}
+                  className="h-14 w-14 rounded-2xl border border-stone-200 bg-white object-contain p-1 shadow-xs"
+                />
+              ) : (
+                <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-600 text-lg font-black text-white shadow-xs">
+                  MD
+                </div>
+              )}
+              <div>
+                <p className="text-sm font-bold text-stone-900">{branding.appName}</p>
+                <p className="text-xs text-stone-500">
+                  Este logo aparece en el inicio de sesión (/login).
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-stone-800">
+                <Upload className="h-3.5 w-3.5" />
+                {brandingBusy ? 'Subiendo...' : 'Cambiar logo'}
+                <input
+                  type="file"
+                  accept="image/*"
+                  disabled={brandingBusy}
+                  onChange={handleUploadLogo}
+                  className="hidden"
+                />
+              </label>
+              {branding.logoUrl && (
+                <button
+                  type="button"
+                  disabled={brandingBusy}
+                  onClick={handleResetLogo}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-stone-100 px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-200"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> Restaurar MD
+                </button>
+              )}
+            </div>
+          </div>
+
+          <form onSubmit={handleSaveAppName} className="mt-4 flex flex-col gap-2 sm:flex-row">
+            <input
+              type="text"
+              value={appNameDraft}
+              onChange={(e) => setAppNameDraft(e.target.value)}
+              placeholder="Nombre principal de la plataforma"
+              className="flex-1 rounded-xl border border-stone-200 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={brandingBusy}
+              className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-extrabold text-white hover:bg-orange-700 disabled:opacity-60"
+            >
+              Guardar nombre
+            </button>
+          </form>
+          {brandingMsg && <p className="mt-2 text-xs font-semibold text-stone-700">{brandingMsg}</p>}
+        </section>
 
         {/* Crear Negocio */}
         <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
