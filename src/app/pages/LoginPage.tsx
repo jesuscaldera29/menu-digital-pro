@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BackButton } from '../components/BackButton';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch, setStoredToken } from '../lib/api';
 import { initNativePushIfAvailable } from '../lib/nativePush';
@@ -95,22 +94,19 @@ export function LoginPage() {
         <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-500/10 blur-3xl" />
 
         <div className="relative z-10 mx-auto max-w-xl lg:mx-0">
-          <div className="flex items-center gap-2.5">
-            <BackButton fallbackTo="/demo" variant="glass" />
-            <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2 backdrop-blur-sm">
-              {branding.logoUrl ? (
-                <img
-                  src={branding.logoUrl}
-                  alt={branding.appName}
-                  className="h-9 w-9 rounded-xl bg-white object-contain p-0.5 shadow-sm"
-                />
-              ) : (
-                <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500 text-sm font-black text-white shadow-sm">
-                  MD
-                </span>
-              )}
-              <span className="text-sm font-extrabold tracking-tight">{branding.appName}</span>
-            </div>
+          <div className="inline-flex items-center gap-2.5 rounded-2xl bg-white/10 px-3.5 py-2 backdrop-blur-sm">
+            {branding.logoUrl ? (
+              <img
+                src={branding.logoUrl}
+                alt={branding.appName}
+                className="h-9 w-9 rounded-xl bg-white object-contain p-0.5 shadow-sm"
+              />
+            ) : (
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-orange-500 text-sm font-black text-white shadow-sm">
+                MD
+              </span>
+            )}
+            <span className="text-sm font-extrabold tracking-tight">{branding.appName}</span>
           </div>
 
           <h1 className="mt-5 text-2xl font-black tracking-tight sm:text-3xl lg:mt-10 lg:text-4xl">
