@@ -174,11 +174,8 @@ export function CartDrawer({
             })
           : null;
 
-      // Pedidos por Web (no mesa QR): se envían primero a WhatsApp con el enlace temporal de seguimiento
-      if (deliveryType !== 'table' && waUrl) {
-        window.open(waUrl, '_blank', 'noopener,noreferrer');
-      }
-
+      // Tanto Web, QR como APK van directo a la pantalla de pedido exitoso y seguimiento;
+      // desde ahí el cliente puede pulsar "Enviar pedido a WhatsApp" con el enlace temporal.
       onClearCart();
       if (tenant.features?.liveTracking !== false) {
         onClose();
@@ -528,11 +525,7 @@ export function CartDrawer({
                   ? 'Negocio cerrado'
                   : submitting
                     ? 'Registrando pedido...'
-                    : deliveryType !== 'table' &&
-                        tenant.features?.whatsappOrders &&
-                        tenant.whatsappNumber
-                      ? `Confirmar y enviar por WhatsApp • ${formatCOP(total)}`
-                      : `Confirmar pedido • ${formatCOP(total)}`}
+                    : `Confirmar pedido • ${formatCOP(total)}`}
               </button>
             </div>
           </form>

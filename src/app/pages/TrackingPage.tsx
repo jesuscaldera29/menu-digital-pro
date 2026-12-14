@@ -291,10 +291,7 @@ export function TrackingPage() {
               rel="noreferrer"
               className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-xs hover:bg-emerald-500"
             >
-              <MessageCircle className="h-4 w-4" />
-              {order.deliveryType === 'table'
-                ? 'Enviar a WhatsApp (opcional)'
-                : 'Enviar por WhatsApp'}
+              <MessageCircle className="h-4 w-4" /> Enviar pedido a WhatsApp
             </a>
           )}
         </div>
