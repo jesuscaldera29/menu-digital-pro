@@ -1,21 +1,32 @@
-import { Bell, CheckCircle2, ChefHat, Clock, MessageCircle, PackageCheck, Truck } from 'lucide-react';
+import { Bell, Check, CheckCircle2, ChefHat, Clock, Copy, MessageCircle, PackageCheck, Truck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch } from '../lib/api';
 import { formatCOP, formatDateTime } from '../lib/format';
 import { playNewOrderAlert } from '../lib/sounds';
+import { buildWhatsAppUrlFromOrder } from '../lib/whatsapp';
 import type { OrderDTO } from '../types';
 
-const STEPS = [
+const DELIVERY_STEPS = [
   { key: 'recibido', label: 'Recibido', icon: Clock },
   { key: 'en_preparacion', label: 'En preparación', icon: ChefHat },
   { key: 'en_camino', label: 'En camino', icon: Truck },
   { key: 'entregado', label: 'Entregado', icon: PackageCheck },
 ] as const;
 
+const TABLE_OR_PICKUP_STEPS = [
+  { key: 'recibido', label: 'Recibido', icon: Clock },
+  { key: 'en_preparacion', label: 'En preparación', icon: ChefHat },
+  { key: 'en_camino', label: 'Listo', icon: CheckCircle2 },
+  { key: 'entregado', label: 'Entregado', icon: PackageCheck },
+] as const;
+
 export function TrackingPage() {
   const { token } = useParams<{ token: string }>();
+  const location = useLocation();
+  const justCreated = Boolean((location.state as { justCreated?: boolean } | null)?.justCreated);
+  const [copiedLink, setCopiedLink] = useState(false);
   const [order, setOrder] = useState<OrderDTO | null>(null);
   const [tenant, setTenant] = useState<{
     name: string;
@@ -96,19 +107,48 @@ export function TrackingPage() {
   }
 
   const visibleSteps =
-    order.deliveryType === 'delivery'
-      ? STEPS
-      : STEPS.filter((s) => s.key !== 'en_camino');
+    order.deliveryType === 'delivery' ? DELIVERY_STEPS : TABLE_OR_PICKUP_STEPS;
   const currentStepIdx = visibleSteps.findIndex((s) => s.key === order.status);
+  const trackingUrl =
+    typeof window !== 'undefined' ? `${window.location.origin}/pedido/${order.trackingToken}` : '';
+  const whatsappOrderUrl =
+    tenant?.whatsappNumber
+      ? buildWhatsAppUrlFromOrder(order, tenant.name || 'Negocio', tenant.whatsappNumber, trackingUrl)
+      : null;
+
+  function copyTrackingLink() {
+    if (!trackingUrl) return;
+    navigator.clipboard?.writeText(trackingUrl).then(() => {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2000);
+    }).catch(() => {});
+  }
 
   return (
     <div className="min-h-screen bg-stone-50 p-4 pb-16">
       <div className="mx-auto max-w-lg space-y-4">
+        {(justCreated || order.status === 'recibido') && (
+          <div className="flex items-center gap-3 rounded-3xl bg-emerald-600 p-4 text-white shadow-sm">
+            <CheckCircle2 className="h-8 w-8 shrink-0 text-emerald-100" />
+            <div>
+              <p className="text-sm font-extrabold">¡Pedido realizado con éxito!</p>
+              <p className="text-xs text-emerald-100">
+                {order.deliveryType === 'table'
+                  ? `Tu pedido de Mesa ${order.tableNumber || ''} ya fue enviado a cocina. Aquí ves el estado en vivo.`
+                  : 'Aquí puedes ver el estado en vivo y usar tu enlace temporal de seguimiento.'}
+              </p>
+            </div>
+          </div>
+        )}
+
         <div className="rounded-3xl bg-white p-6 shadow-xs ring-1 ring-stone-100">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-stone-400">
                 {tenant?.name || 'Seguimiento de pedido'}
+                {order.deliveryType === 'table' && order.tableNumber
+                  ? ` • Mesa ${order.tableNumber}`
+                  : ''}
               </p>
               <h1 className="mt-0.5 text-2xl font-extrabold text-stone-900">
                 Pedido {order.orderNumber}
@@ -233,7 +273,7 @@ export function TrackingPage() {
           </div>
         </div>
 
-        <div className="flex gap-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row">
           <Link
             to={
               tenant?.slug
@@ -244,17 +284,36 @@ export function TrackingPage() {
           >
             Volver al menú
           </Link>
-          {tenant?.whatsappNumber && (
+          {whatsappOrderUrl && (
             <a
-              href={`https://wa.me/${tenant.whatsappNumber.replace(/[^\d]/g, '')}`}
+              href={whatsappOrderUrl}
               target="_blank"
               rel="noreferrer"
-              className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 py-3 text-sm font-bold text-white shadow-xs"
+              className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-xs hover:bg-emerald-500"
             >
-              <MessageCircle className="h-4 w-4" /> WhatsApp
+              <MessageCircle className="h-4 w-4" />
+              {order.deliveryType === 'table'
+                ? 'Enviar a WhatsApp (opcional)'
+                : 'Enviar por WhatsApp'}
             </a>
           )}
         </div>
+
+        <button
+          type="button"
+          onClick={copyTrackingLink}
+          className="flex w-full items-center justify-center gap-2 rounded-2xl bg-stone-100 py-2.5 text-xs font-semibold text-stone-600 hover:bg-stone-200"
+        >
+          {copiedLink ? (
+            <>
+              <Check className="h-3.5 w-3.5 text-emerald-600" /> Enlace temporal copiado
+            </>
+          ) : (
+            <>
+              <Copy className="h-3.5 w-3.5" /> Copiar enlace temporal de seguimiento
+            </>
+          )}
+        </button>
       </div>
     </div>
   );

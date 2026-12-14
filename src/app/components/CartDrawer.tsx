@@ -32,7 +32,11 @@ export function CartDrawer({
     initialTable ? 'table' : 'delivery',
   );
   const [tableNumber, setTableNumber] = useState(initialTable || '1');
-  const [orderDone, setOrderDone] = useState<{ orderNumber: string } | null>(null);
+  const [orderDone, setOrderDone] = useState<{
+    orderNumber: string;
+    trackingUrl: string;
+    waUrl: string | null;
+  } | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [paymentMethod, setPaymentMethod] = useState(
@@ -146,36 +150,45 @@ export function CartDrawer({
         // ignore
       }
 
-      if (tenant.features?.whatsappOrders && tenant.whatsappNumber) {
-        const waUrl = buildWhatsAppUrl({
-          businessName: tenant.name,
-          whatsappNumber: tenant.whatsappNumber,
-          orderNumber: res.order.orderNumber,
-          trackingUrl,
-          customerName,
-          customerPhone,
-          deliveryType,
-          tableNumber: deliveryType === 'table' ? tableNumber : undefined,
-          deliveryAddress,
-          deliveryNotes,
-          paymentMethod,
-          items,
-          subtotal: res.order.subtotal,
-          deliveryFee: res.order.deliveryFee,
-          discountAmount: res.order.discountAmount,
-          tipAmount,
-          couponCode: appliedCoupon?.code,
-          total: res.order.total,
-        });
+      const waUrl =
+        tenant.features?.whatsappOrders && tenant.whatsappNumber
+          ? buildWhatsAppUrl({
+              businessName: tenant.name,
+              whatsappNumber: tenant.whatsappNumber,
+              orderNumber: res.order.orderNumber,
+              trackingUrl,
+              customerName,
+              customerPhone,
+              deliveryType,
+              tableNumber: deliveryType === 'table' ? tableNumber : undefined,
+              deliveryAddress,
+              deliveryNotes,
+              paymentMethod,
+              items,
+              subtotal: res.order.subtotal,
+              deliveryFee: res.order.deliveryFee,
+              discountAmount: res.order.discountAmount,
+              tipAmount,
+              couponCode: appliedCoupon?.code,
+              total: res.order.total,
+            })
+          : null;
+
+      // Pedidos por Web (no mesa QR): se envían primero a WhatsApp con el enlace temporal de seguimiento
+      if (deliveryType !== 'table' && waUrl) {
         window.open(waUrl, '_blank', 'noopener,noreferrer');
       }
 
       onClearCart();
       if (tenant.features?.liveTracking !== false) {
         onClose();
-        navigate(trackingPath);
+        navigate(trackingPath, { state: { justCreated: true } });
       } else {
-        setOrderDone({ orderNumber: res.order.orderNumber });
+        setOrderDone({
+          orderNumber: res.order.orderNumber,
+          trackingUrl,
+          waUrl,
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No pudimos registrar el pedido');
@@ -209,16 +222,34 @@ export function CartDrawer({
             <p className="mt-2 text-sm text-stone-500">
               Tu pedido ya fue enviado a cocina. ¡Gracias por tu compra!
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                setOrderDone(null);
-                onClose();
-              }}
-              className="mt-6 rounded-xl bg-stone-900 px-6 py-2.5 text-sm font-bold text-white"
-            >
-              Seguir viendo el menú
-            </button>
+            <div className="mt-5 flex w-full flex-col gap-2.5">
+              <a
+                href={orderDone.trackingUrl}
+                className="rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white"
+              >
+                Ver estado del pedido
+              </a>
+              {orderDone.waUrl && (
+                <a
+                  href={orderDone.waUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white"
+                >
+                  Enviar pedido por WhatsApp
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderDone(null);
+                  onClose();
+                }}
+                className="rounded-xl bg-stone-900 px-6 py-2.5 text-sm font-bold text-white"
+              >
+                Seguir viendo el menú
+              </button>
+            </div>
           </div>
         ) : items.length === 0 ? (
           <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
@@ -497,7 +528,9 @@ export function CartDrawer({
                   ? 'Negocio cerrado'
                   : submitting
                     ? 'Registrando pedido...'
-                    : tenant.features?.whatsappOrders && tenant.whatsappNumber
+                    : deliveryType !== 'table' &&
+                        tenant.features?.whatsappOrders &&
+                        tenant.whatsappNumber
                       ? `Confirmar y enviar por WhatsApp • ${formatCOP(total)}`
                       : `Confirmar pedido • ${formatCOP(total)}`}
               </button>
