@@ -471,6 +471,122 @@ adminRoutes.patch(
   },
 );
 
+// --- CATÁLOGO DE SOLO LECTURA PARA MESEROS ---
+adminRoutes.get('/staff-catalog', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+
+  const cats = await db
+    .select()
+    .from(categories)
+    .where(and(eq(categories.tenantId, tenantId), eq(categories.isActive, true)))
+    .orderBy(asc(categories.sortOrder), asc(categories.name))
+    .all();
+
+  const prods = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.tenantId, tenantId), eq(products.isAvailable, true)))
+    .orderBy(asc(products.sortOrder), asc(products.name))
+    .all();
+
+  const prodIds = prods.map((p) => p.id);
+  const variants = prodIds.length
+    ? await db.select().from(productVariants).where(inArray(productVariants.productId, prodIds)).all()
+    : [];
+  const prodLinks = prodIds.length
+    ? await db.select().from(productExtraGroups).where(inArray(productExtraGroups.productId, prodIds)).all()
+    : [];
+
+  const groups = await db
+    .select()
+    .from(extraGroups)
+    .where(eq(extraGroups.tenantId, tenantId))
+    .orderBy(asc(extraGroups.sortOrder))
+    .all();
+  const groupIds = groups.map((g) => g.id);
+  const allExtras = groupIds.length
+    ? await db.select().from(extras).where(inArray(extras.groupId, groupIds)).all()
+    : [];
+
+  const groupMap = new Map(
+    groups.map((g) => [g.id, { ...g, extras: allExtras.filter((e) => e.groupId === g.id) }]),
+  );
+
+  return c.json({
+    categories: cats,
+    products: prods.map((p) => ({
+      ...p,
+      variants: variants.filter((v) => v.productId === p.id),
+      extraGroups: prodLinks
+        .filter((l) => l.productId === p.id)
+        .map((l) => groupMap.get(l.groupId))
+        .filter(Boolean),
+    })),
+  });
+});
+
+// --- CERRAR MESA (COBRAR TODOS LOS PEDIDOS ABIERTOS DE LA MESA Y LIBERARLA) ---
+adminRoutes.post(
+  '/tables/:tableNumber/close',
+  requireRoles('waiter', 'cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const tableNumber = c.req.param('tableNumber');
+    if (!tableNumber) return c.json({ error: 'Mesa requerida' }, 400);
+
+    const body = (await c.req.json().catch(() => null)) as { paymentMethod?: string } | null;
+    const paymentMethod = body?.paymentMethod?.trim() || 'Efectivo';
+
+    const db = getDb(c.env.DB);
+    const openOrders = await db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          eq(orders.tenantId, tenantId),
+          eq(orders.deliveryType, 'table'),
+          eq(orders.tableNumber, tableNumber),
+        ),
+      )
+      .all();
+
+    const toClose = openOrders.filter(
+      (o) => o.status !== 'cancelado' && o.paymentStatus !== 'paid',
+    );
+    const now = new Date().toISOString();
+
+    for (const o of toClose) {
+      await db
+        .update(orders)
+        .set({
+          paymentStatus: 'paid',
+          paymentMethod,
+          paidAmount: o.total,
+          paidAt: now,
+          status: 'entregado',
+          updatedAt: now,
+        })
+        .where(eq(orders.id, o.id));
+    }
+
+    await db
+      .update(tableAlerts)
+      .set({ status: 'attended', attendedAt: now })
+      .where(
+        and(
+          eq(tableAlerts.tenantId, tenantId),
+          eq(tableAlerts.tableNumber, tableNumber),
+          eq(tableAlerts.status, 'pending'),
+        ),
+      );
+
+    return c.json({ ok: true, closedCount: toClose.length });
+  },
+);
+
 // --- PERSONAL / ROLES ---
 adminRoutes.get('/staff', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);

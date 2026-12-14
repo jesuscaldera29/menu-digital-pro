@@ -349,7 +349,7 @@ publicRoutes.post('/orders', async (c) => {
     });
   }
 
-  if (tenant.minOrderAmount > 0 && subtotal < tenant.minOrderAmount) {
+  if (parsed.data.deliveryType !== 'table' && tenant.minOrderAmount > 0 && subtotal < tenant.minOrderAmount) {
     return c.json(
       { error: `El pedido mínimo es de $${tenant.minOrderAmount.toLocaleString('es-CO')} COP` },
       400,
