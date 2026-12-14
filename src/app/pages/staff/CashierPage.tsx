@@ -1,9 +1,10 @@
-import { Banknote, CheckCircle2, LogOut, RefreshCw, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { Banknote, BellRing, CheckCircle2, LogOut, RefreshCw, Utensils, X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
+import { playNewOrderAlert } from '../../lib/sounds';
 import type { OrderDTO } from '../../types';
 
 interface CashierSummary {
@@ -14,67 +15,150 @@ interface CashierSummary {
   byMethod: Record<string, number>;
 }
 
+interface TableAlertRow {
+  id: string;
+  tableNumber: string;
+  type: 'call_waiter' | 'request_bill';
+  paymentNote: string;
+  createdAt: string;
+}
+
+type PayTarget =
+  | { kind: 'order'; order: OrderDTO }
+  | { kind: 'table'; tableNumber: string; orders: OrderDTO[]; total: number };
+
 export function CashierPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [summary, setSummary] = useState<CashierSummary | null>(null);
-  const [payingOrder, setPayingOrder] = useState<OrderDTO | null>(null);
+  const [billAlerts, setBillAlerts] = useState<TableAlertRow[]>([]);
+  const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
   const [payMethod, setPayMethod] = useState('Efectivo');
   const [receivedAmount, setReceivedAmount] = useState('');
   const [markDelivered, setMarkDelivered] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const knownBillIds = useRef<Set<string> | null>(null);
 
   const load = useCallback(() => {
     Promise.all([
       apiFetch<{ orders: OrderDTO[] }>('/api/admin/orders'),
       apiFetch<CashierSummary>('/api/admin/cashier/summary'),
+      apiFetch<{ alerts: TableAlertRow[] }>('/api/admin/table-alerts'),
     ])
-      .then(([ordRes, sumRes]) => {
+      .then(([ordRes, sumRes, alertRes]) => {
+        const bills = alertRes.alerts.filter((a) => a.type === 'request_bill');
+        if (knownBillIds.current !== null) {
+          const hasNew = bills.some((b) => !knownBillIds.current!.has(b.id));
+          if (hasNew) playNewOrderAlert();
+        }
+        knownBillIds.current = new Set(bills.map((b) => b.id));
         setOrders(ordRes.orders.filter((o) => o.status !== 'cancelado'));
         setSummary(sumRes);
+        setBillAlerts(bills);
       })
-      .catch(() => navigate('/login'));
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('No autenticado') || msg.includes('401') || msg.includes('403')) {
+          navigate('/login');
+        }
+      });
   }, [navigate]);
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 10000);
+    const timer = setInterval(load, 6000);
     return () => clearInterval(timer);
   }, [load]);
 
-  function openPayModal(o: OrderDTO) {
-    setPayingOrder(o);
+  const pendingOrders = useMemo(
+    () => orders.filter((o) => o.paymentStatus !== 'paid'),
+    [orders],
+  );
+
+  // Agrupar pedidos de mesa abiertos por número de mesa (sincronizado con /mesero)
+  const openTables = useMemo(() => {
+    const map = new Map<string, OrderDTO[]>();
+    for (const o of pendingOrders) {
+      if (o.deliveryType === 'table') {
+        const key = o.tableNumber || '?';
+        const list = map.get(key) ?? [];
+        list.push(o);
+        map.set(key, list);
+      }
+    }
+    return Array.from(map.entries())
+      .map(([tableNumber, tableOrders]) => ({
+        tableNumber,
+        orders: tableOrders,
+        total: tableOrders.reduce((acc, o) => acc + o.total, 0),
+      }))
+      .sort((a, b) => Number(a.tableNumber) - Number(b.tableNumber));
+  }, [pendingOrders]);
+
+  const nonTablePending = useMemo(
+    () => pendingOrders.filter((o) => o.deliveryType !== 'table'),
+    [pendingOrders],
+  );
+
+  const paidOrders = useMemo(
+    () => orders.filter((o) => o.paymentStatus === 'paid').slice(0, 15),
+    [orders],
+  );
+
+  function openPayOrder(o: OrderDTO) {
+    setPayTarget({ kind: 'order', order: o });
     setPayMethod(o.paymentMethod || 'Efectivo');
     setReceivedAmount(String(o.total));
     setMarkDelivered(true);
   }
 
+  function openPayTable(tableNumber: string, tableOrders: OrderDTO[], total: number, note?: string) {
+    setPayTarget({ kind: 'table', tableNumber, orders: tableOrders, total });
+    setPayMethod(note || 'Efectivo');
+    setReceivedAmount(String(total));
+    setMarkDelivered(true);
+  }
+
   async function submitPayment(e: React.FormEvent) {
     e.preventDefault();
-    if (!payingOrder) return;
-    await apiFetch(`/api/admin/orders/${payingOrder.id}/pay`, {
-      method: 'POST',
-      body: JSON.stringify({
-        paymentMethod: payMethod,
-        paidAmount: Number(receivedAmount) || payingOrder.total,
-        markDelivered,
-      }),
-    });
-    setPayingOrder(null);
-    load();
+    if (!payTarget) return;
+    setSubmitting(true);
+    try {
+      if (payTarget.kind === 'order') {
+        await apiFetch(`/api/admin/orders/${payTarget.order.id}/pay`, {
+          method: 'POST',
+          body: JSON.stringify({
+            paymentMethod: payMethod,
+            paidAmount: Number(receivedAmount) || payTarget.order.total,
+            markDelivered,
+          }),
+        });
+      } else {
+        await apiFetch(`/api/admin/tables/${encodeURIComponent(payTarget.tableNumber)}/close`, {
+          method: 'POST',
+          body: JSON.stringify({ paymentMethod: payMethod }),
+        });
+      }
+      setPayTarget(null);
+      load();
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   async function logout() {
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     setStoredToken(null);
-    navigate('/login');
+    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    window.location.replace('/login');
   }
 
-  const pendingOrders = orders.filter((o) => o.paymentStatus !== 'paid');
-  const paidOrders = orders.filter((o) => o.paymentStatus === 'paid').slice(0, 15);
+  const targetTotal = payTarget
+    ? payTarget.kind === 'order'
+      ? payTarget.order.total
+      : payTarget.total
+    : 0;
   const changeAmount =
-    payingOrder && Number(receivedAmount) > payingOrder.total
-      ? Number(receivedAmount) - payingOrder.total
-      : 0;
+    payTarget && Number(receivedAmount) > targetTotal ? Number(receivedAmount) - targetTotal : 0;
 
   return (
     <div className="min-h-screen bg-stone-50 p-4 pb-16">
@@ -83,7 +167,9 @@ export function CashierPage() {
           <Banknote className="h-6 w-6 text-emerald-600" />
           <div>
             <h1 className="text-base font-extrabold text-stone-900">Caja y Cobros</h1>
-            <p className="text-xs text-stone-500">Control de pagos y devueltas en COP</p>
+            <p className="text-xs text-stone-500">
+              Cuentas por mesa sincronizadas con Meseros, domicilios y devueltas en COP
+            </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -106,6 +192,7 @@ export function CashierPage() {
 
       <main className="mx-auto max-w-5xl space-y-6">
         <PushAutoPrompt />
+
         {summary && (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100">
@@ -142,17 +229,133 @@ export function CashierPage() {
           </div>
         )}
 
+        {/* Alertas de "Pedir la Cuenta" desde QR de mesa */}
+        {billAlerts.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-red-700">
+              <BellRing className="h-4 w-4 animate-bounce" /> Solicitudes de Cuenta (
+              {billAlerts.length})
+            </h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {billAlerts.map((al) => {
+                const mesaData = openTables.find((t) => t.tableNumber === al.tableNumber);
+                return (
+                  <div
+                    key={al.id}
+                    className="flex items-center justify-between gap-3 rounded-2xl border-2 border-red-300 bg-red-50 p-3.5"
+                  >
+                    <div>
+                      <p className="text-sm font-extrabold text-red-950">
+                        💵 Mesa {al.tableNumber} pide la cuenta
+                      </p>
+                      {al.paymentNote && (
+                        <p className="text-xs font-bold text-emerald-700">
+                          Prefiere pagar con: {al.paymentNote}
+                        </p>
+                      )}
+                      {mesaData && (
+                        <p className="text-xs font-extrabold text-stone-800">
+                          Total acumulado: {formatCOP(mesaData.total)} COP
+                        </p>
+                      )}
+                    </div>
+                    {mesaData && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          openPayTable(
+                            mesaData.tableNumber,
+                            mesaData.orders,
+                            mesaData.total,
+                            al.paymentNote,
+                          )
+                        }
+                        className="rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white"
+                      >
+                        Cobrar Mesa
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
+        {/* Cuentas Abiertas por Mesa (Sincronizado con /mesero) */}
         <section className="space-y-3">
-          <h2 className="text-sm font-extrabold text-stone-900">
-            Pendientes de Cobro ({pendingOrders.length})
+          <h2 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
+            <Utensils className="h-4 w-4 text-orange-600" /> Cuentas de Mesas Abiertas (
+            {openTables.length})
           </h2>
-          {pendingOrders.length === 0 ? (
-            <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-400 ring-1 ring-stone-100">
-              No hay pedidos pendientes de cobro.
+          {openTables.length === 0 ? (
+            <div className="rounded-2xl bg-white p-6 text-center text-xs text-stone-400 ring-1 ring-stone-100">
+              No hay mesas con cuenta abierta en este momento.
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {pendingOrders.map((o) => (
+              {openTables.map((t) => (
+                <div
+                  key={t.tableNumber}
+                  className="flex flex-col justify-between rounded-2xl bg-white p-4 shadow-xs ring-1 ring-amber-300"
+                >
+                  <div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-base font-extrabold text-stone-900">
+                        🍽️ Mesa {t.tableNumber}
+                      </span>
+                      <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                        {t.orders.length} ronda(s)
+                      </span>
+                    </div>
+                    <div className="mt-2 space-y-1 text-xs text-stone-600">
+                      {t.orders.map((ord) => (
+                        <div key={ord.id} className="rounded-lg bg-stone-50 px-2.5 py-1.5">
+                          <div className="flex justify-between font-bold text-stone-800">
+                            <span>{ord.orderNumber}</span>
+                            <span>{formatCOP(ord.total)}</span>
+                          </div>
+                          {ord.items.map((it) => (
+                            <p key={it.id} className="text-[11px]">
+                              • {it.quantity}x {it.productName}
+                              {it.variantName ? ` (${it.variantName})` : ''}
+                            </p>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center justify-between border-t border-stone-100 pt-3">
+                    <span className="text-base font-extrabold text-orange-600">
+                      {formatCOP(t.total)} COP
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => openPayTable(t.tableNumber, t.orders, t.total)}
+                      className="rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700"
+                    >
+                      Cobrar y Cerrar Mesa
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+
+        {/* Domicilios y Recoger pendientes de cobro */}
+        <section className="space-y-3">
+          <h2 className="text-sm font-extrabold text-stone-900">
+            Domicilios y Recoger Pendientes ({nonTablePending.length})
+          </h2>
+          {nonTablePending.length === 0 ? (
+            <div className="rounded-2xl bg-white p-6 text-center text-xs text-stone-400 ring-1 ring-stone-100">
+              No hay domicilios ni pedidos para recoger pendientes de cobro.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {nonTablePending.map((o) => (
                 <div
                   key={o.id}
                   className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-200"
@@ -162,12 +365,8 @@ export function CashierPage() {
                       {o.orderNumber} • {o.customerName}
                     </p>
                     <p className="text-xs text-stone-500">
-                      {o.deliveryType === 'table'
-                        ? `🍽️ Mesa ${o.tableNumber}`
-                        : o.deliveryType === 'delivery'
-                          ? '🛵 Domicilio'
-                          : '🏪 Recoge'}{' '}
-                      • {o.paymentMethod}
+                      {o.deliveryType === 'delivery' ? '🛵 Domicilio' : '🏪 Recoge'} •{' '}
+                      {o.paymentMethod}
                     </p>
                     <p className="mt-1 text-base font-extrabold text-orange-600">
                       {formatCOP(o.total)} COP
@@ -175,7 +374,7 @@ export function CashierPage() {
                   </div>
                   <button
                     type="button"
-                    onClick={() => openPayModal(o)}
+                    onClick={() => openPayOrder(o)}
                     className="rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
                   >
                     Cobrar
@@ -194,7 +393,9 @@ export function CashierPage() {
                 <div key={o.id} className="flex items-center justify-between py-2.5 text-xs">
                   <div>
                     <span className="font-bold text-stone-900">{o.orderNumber}</span>
-                    <span className="ml-2 text-stone-600">{o.customerName}</span>
+                    <span className="ml-2 text-stone-600">
+                      {o.deliveryType === 'table' ? `Mesa ${o.tableNumber}` : o.customerName}
+                    </span>
                     <span className="ml-2 text-stone-400">({o.paymentMethod})</span>
                   </div>
                   <div className="flex items-center gap-2">
@@ -210,7 +411,7 @@ export function CashierPage() {
         )}
       </main>
 
-      {payingOrder && (
+      {payTarget && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={submitPayment}
@@ -218,11 +419,13 @@ export function CashierPage() {
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-extrabold text-stone-900">
-                Cobrar {payingOrder.orderNumber}
+                {payTarget.kind === 'table'
+                  ? `Cobrar Mesa ${payTarget.tableNumber} (${payTarget.orders.length} rondas)`
+                  : `Cobrar ${payTarget.order.orderNumber}`}
               </h3>
               <button
                 type="button"
-                onClick={() => setPayingOrder(null)}
+                onClick={() => setPayTarget(null)}
                 className="text-stone-400 hover:text-stone-700"
               >
                 <X className="h-5 w-5" />
@@ -231,9 +434,7 @@ export function CashierPage() {
 
             <div className="rounded-2xl bg-stone-50 p-3 text-center">
               <p className="text-xs text-stone-500">Total a cobrar</p>
-              <p className="text-2xl font-black text-stone-900">
-                {formatCOP(payingOrder.total)} COP
-              </p>
+              <p className="text-2xl font-black text-stone-900">{formatCOP(targetTotal)} COP</p>
             </div>
 
             <div>
@@ -270,21 +471,29 @@ export function CashierPage() {
               )}
             </div>
 
-            <label className="flex items-center gap-2 text-xs font-semibold text-stone-700">
-              <input
-                type="checkbox"
-                checked={markDelivered}
-                onChange={(e) => setMarkDelivered(e.target.checked)}
-                className="accent-emerald-600"
-              />
-              Marcar pedido como Entregado al cobrar
-            </label>
+            {payTarget.kind === 'order' && (
+              <label className="flex items-center gap-2 text-xs font-semibold text-stone-700">
+                <input
+                  type="checkbox"
+                  checked={markDelivered}
+                  onChange={(e) => setMarkDelivered(e.target.checked)}
+                  className="accent-emerald-600"
+                />
+                Marcar pedido como Entregado al cobrar
+              </label>
+            )}
 
             <button
               type="submit"
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white"
+              disabled={submitting}
+              className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-3 text-sm font-bold text-white disabled:opacity-50"
             >
-              <CheckCircle2 className="h-4 w-4" /> Confirmar Cobro
+              <CheckCircle2 className="h-4 w-4" />
+              {submitting
+                ? 'Procesando...'
+                : payTarget.kind === 'table'
+                  ? 'Confirmar Cobro y Liberar Mesa'
+                  : 'Confirmar Cobro'}
             </button>
           </form>
         </div>
