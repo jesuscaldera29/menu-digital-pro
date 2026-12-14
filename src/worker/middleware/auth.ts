@@ -38,6 +38,24 @@ export async function requireStaff(
   await next();
 }
 
+export function requireRoles(...roles: AuthPayload['role'][]) {
+  return async (
+    c: Context<{ Bindings: Env; Variables: AppVariables }>,
+    next: Next,
+  ) => {
+    const user = c.get('user');
+    if (!user) return c.json({ error: 'No autenticado' }, 401);
+    if (user.role === 'superadmin') {
+      await next();
+      return;
+    }
+    if (!user.tenantId || !roles.includes(user.role)) {
+      return c.json({ error: 'No tienes permisos para esta acción' }, 403);
+    }
+    await next();
+  };
+}
+
 export async function requireAdmin(
   c: Context<{ Bindings: Env; Variables: AppVariables }>,
   next: Next,

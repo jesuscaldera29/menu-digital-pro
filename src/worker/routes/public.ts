@@ -11,6 +11,8 @@ import {
   productExtraGroups,
   products,
   productVariants,
+  tableAlerts,
+  tenants,
 } from '../db/schema';
 import { getStoreOpenStatus } from '../lib/hours';
 import { resolveTenant } from '../lib/tenant';
@@ -29,6 +31,7 @@ const DEFAULT_FEATURES: TenantFeatures = {
 
 const DEFAULT_WELCOME_CONFIG: WelcomeHubConfig = {
   mode: 'table_only',
+  autoPromptPush: true,
   subtitle: 'Elige una opción para comenzar',
   showMenuBtn: true,
   showCallWaiter: true,
@@ -480,7 +483,7 @@ publicRoutes.get('/orders/:token', async (c) => {
     .where(eq(orderItems.orderId, order.id))
     .all();
 
-  const tenant = await resolveTenant(c, db);
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, order.tenantId)).get();
 
   return c.json({
     order: {
@@ -519,11 +522,22 @@ publicRoutes.post('/table-alerts', async (c) => {
   }
 
   const mesa = body?.tableNumber?.trim() || 'Sin número';
-  const isBill = body?.type === 'request_bill';
+  const alertType = body?.type === 'request_bill' ? 'request_bill' : 'call_waiter';
+  const isBill = alertType === 'request_bill';
   const title = isBill ? `💵 Mesa ${mesa} pide la cuenta` : `🔔 Mesa ${mesa} llama al mesero`;
   const msgBody = isBill
     ? `Cliente solicita la cuenta${body?.paymentNote ? ` (${body.paymentNote})` : ''}`
     : 'Un cliente en mesa solicita atención';
+
+  const alertId = crypto.randomUUID();
+  await db.insert(tableAlerts).values({
+    id: alertId,
+    tenantId: tenant.id,
+    tableNumber: mesa,
+    type: alertType,
+    paymentNote: body?.paymentNote?.trim() || '',
+    status: 'pending',
+  });
 
   c.executionCtx.waitUntil(
     notifyTenantAdmins(db, c.env, tenant.id, {
@@ -537,5 +551,5 @@ publicRoutes.post('/table-alerts', async (c) => {
     }),
   );
 
-  return c.json({ ok: true, message: title });
+  return c.json({ ok: true, id: alertId, message: title });
 });

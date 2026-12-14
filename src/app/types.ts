@@ -81,6 +81,7 @@ export interface TenantFeatures {
 
 export interface WelcomeHubConfig {
   mode: 'always' | 'table_only';
+  autoPromptPush?: boolean;
   subtitle: string;
   showMenuBtn: boolean;
   showCallWaiter: boolean;

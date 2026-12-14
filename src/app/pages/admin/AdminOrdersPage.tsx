@@ -19,6 +19,7 @@ export function AdminOrdersPage() {
   const [dateFilter, setDateFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
   const knownIdsRef = useRef<Set<string> | null>(null);
 
   const loadOrders = useCallback(() => {
@@ -48,11 +49,16 @@ export function AdminOrdersPage() {
   }, [loadOrders]);
 
   async function updateStatus(orderId: string, status: OrderDTO['status']) {
-    await apiFetch(`/api/admin/orders/${orderId}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status }),
-    });
-    setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+    setActionError(null);
+    try {
+      await apiFetch(`/api/admin/orders/${orderId}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      setOrders((prev) => prev.map((o) => (o.id === orderId ? { ...o, status } : o)));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'No se pudo actualizar el pedido');
+    }
   }
 
   return (
@@ -103,6 +109,12 @@ export function AdminOrdersPage() {
           </button>
         </div>
       </div>
+
+      {actionError && (
+        <div className="rounded-xl bg-red-50 p-3 text-xs font-bold text-red-700 ring-1 ring-red-200">
+          {actionError}
+        </div>
+      )}
 
       {loading ? (
         <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">

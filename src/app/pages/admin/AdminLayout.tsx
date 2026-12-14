@@ -27,6 +27,13 @@ export function AdminLayout() {
   useEffect(() => {
     apiFetch<{ user: AuthUser; tenant: typeof tenant }>('/api/auth/me')
       .then((res) => {
+        if (!['owner', 'manager', 'superadmin'].includes(res.user.role)) {
+          if (res.user.role === 'cook') navigate('/cocina', { replace: true });
+          else if (res.user.role === 'waiter') navigate('/mesero', { replace: true });
+          else if (res.user.role === 'driver') navigate('/repartidor', { replace: true });
+          else if (res.user.role === 'cashier') navigate('/caja', { replace: true });
+          return;
+        }
         setUser(res.user);
         setTenant(res.tenant);
       })

@@ -114,7 +114,7 @@ export const tenantSettingsSchema = z.object({
   freeDeliveryFrom: z.number().int().min(0).nullable().optional(),
   minOrderAmount: z.number().int().min(0).optional().default(0),
   themeColor: z.string().max(20).optional().default('#ea580c'),
-  tableCount: z.number().int().min(1).max(200).optional().default(10),
+  tableCount: z.number().int().min(1).max(200).optional(),
   businessHoursJson: z.string().optional(),
   paymentMethodsJson: z.string().optional(),
   welcomeConfigJson: z.string().optional(),

@@ -15,6 +15,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { apiFetch } from '../lib/api';
 import type { PublicTenant } from '../types';
+import { CustomerPushPrompt } from './CustomerPushPrompt';
 
 interface Props {
   tenant: PublicTenant;
@@ -26,6 +27,8 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
   const cfg = tenant.welcomeConfig;
   const themeColor = tenant.themeColor || '#ea580c';
   const [alertFeedback, setAlertFeedback] = useState<string | null>(null);
+  const [alertError, setAlertError] = useState<string | null>(null);
+  const [sendingAlert, setSendingAlert] = useState(false);
   const [wifiCopied, setWifiCopied] = useState(false);
   const [showWifiBox, setShowWifiBox] = useState(false);
   const [showBillOptions, setShowBillOptions] = useState(false);
@@ -39,27 +42,38 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
   })();
 
   async function sendTableAlert(type: 'call_waiter' | 'request_bill', paymentNote = '') {
-    if (!tableNumber) return;
-    const res = await apiFetch<{ message: string }>('/api/public/table-alerts', {
-      method: 'POST',
-      body: JSON.stringify({
-        tenantSlug: tenant.slug,
-        tableNumber,
-        type,
-        paymentNote,
-      }),
-    });
-    setShowBillOptions(false);
-    setAlertFeedback(res.message);
-    setTimeout(() => setAlertFeedback(null), 4000);
+    if (!tableNumber || sendingAlert) return;
+    setSendingAlert(true);
+    setAlertError(null);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/public/table-alerts', {
+        method: 'POST',
+        body: JSON.stringify({
+          tenantSlug: tenant.slug,
+          tableNumber,
+          type,
+          paymentNote,
+        }),
+      });
+      setShowBillOptions(false);
+      setAlertFeedback(res.message);
+      setTimeout(() => setAlertFeedback(null), 4000);
+    } catch (err) {
+      setAlertError(err instanceof Error ? err.message : 'No pudimos enviar el aviso');
+    } finally {
+      setSendingAlert(false);
+    }
   }
 
   function copyWifi() {
     if (!cfg?.wifiPassword) return;
-    navigator.clipboard.writeText(cfg.wifiPassword).then(() => {
-      setWifiCopied(true);
-      setTimeout(() => setWifiCopied(false), 2500);
-    });
+    navigator.clipboard
+      .writeText(cfg.wifiPassword)
+      .then(() => {
+        setWifiCopied(true);
+        setTimeout(() => setWifiCopied(false), 2500);
+      })
+      .catch(() => {});
   }
 
   const cleanWa = tenant.whatsappNumber.replace(/[^\d]/g, '');
@@ -130,6 +144,11 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
           {alertFeedback && (
             <div className="mt-4 rounded-2xl bg-emerald-50 p-3 text-xs font-bold text-emerald-800 ring-1 ring-emerald-200">
               ✅ {alertFeedback} — Nuestro equipo va en camino.
+            </div>
+          )}
+          {alertError && (
+            <div className="mt-4 rounded-2xl bg-red-50 p-3 text-xs font-bold text-red-700 ring-1 ring-red-200">
+              {alertError}
             </div>
           )}
 
@@ -326,6 +345,7 @@ export function WelcomeHub({ tenant, tableNumber, onEnterMenu }: Props) {
           </div>
         </div>
       </div>
+      <CustomerPushPrompt tenant={tenant} />
     </div>
   );
 }

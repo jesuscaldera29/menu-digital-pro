@@ -2,6 +2,7 @@ import { Bell, Clock, Home, Search, ShoppingBag, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CartDrawer } from '../components/CartDrawer';
+import { CustomerPushPrompt } from '../components/CustomerPushPrompt';
 import { ProductModal } from '../components/ProductModal';
 import { WelcomeHub } from '../components/WelcomeHub';
 import { useCart } from '../hooks/useCart';
@@ -474,6 +475,7 @@ export function MenuPage() {
           onClose={() => setCartOpen(false)}
         />
       )}
+      <CustomerPushPrompt tenant={tenant} />
     </div>
   );
 }

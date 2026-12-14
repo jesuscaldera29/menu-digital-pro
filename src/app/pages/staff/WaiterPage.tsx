@@ -1,35 +1,60 @@
-import { CheckCircle2, LogOut, Plus, RefreshCw, Utensils } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import { BellRing, CheckCircle2, LogOut, Plus, RefreshCw, Utensils } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
-import { formatCOP } from '../../lib/format';
+import { formatCOP, formatDateTime } from '../../lib/format';
+import { playNewOrderAlert } from '../../lib/sounds';
 import type { OrderDTO } from '../../types';
+
+interface TableAlertRow {
+  id: string;
+  tableNumber: string;
+  type: 'call_waiter' | 'request_bill';
+  paymentNote: string;
+  createdAt: string;
+}
 
 export function WaiterPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<OrderDTO[]>([]);
+  const [alerts, setAlerts] = useState<TableAlertRow[]>([]);
   const [tenant, setTenant] = useState<{ slug: string; name: string; tableCount: number } | null>(
     null,
   );
+  const knownAlertIds = useRef<Set<string> | null>(null);
 
   const load = useCallback(() => {
     Promise.all([
       apiFetch<{ orders: OrderDTO[] }>('/api/admin/orders'),
-      apiFetch<{ tenant: { slug: string; name: string; tableCount: number } }>('/api/admin/settings'),
+      apiFetch<{ tenant: { slug: string; name: string; tableCount: number } }>(
+        '/api/admin/staff-context',
+      ),
+      apiFetch<{ alerts: TableAlertRow[] }>('/api/admin/table-alerts'),
     ])
-      .then(([ordRes, setRes]) => {
+      .then(([ordRes, setRes, alertRes]) => {
+        if (knownAlertIds.current !== null) {
+          const hasNew = alertRes.alerts.some((a) => !knownAlertIds.current!.has(a.id));
+          if (hasNew) playNewOrderAlert();
+        }
+        knownAlertIds.current = new Set(alertRes.alerts.map((a) => a.id));
         setOrders(ordRes.orders);
         setTenant(setRes.tenant);
+        setAlerts(alertRes.alerts);
       })
       .catch(() => navigate('/login'));
   }, [navigate]);
 
   useEffect(() => {
     load();
-    const timer = setInterval(load, 10000);
+    const timer = setInterval(load, 6000);
     return () => clearInterval(timer);
   }, [load]);
+
+  async function attendAlert(id: string) {
+    await apiFetch(`/api/admin/table-alerts/${id}/attend`, { method: 'PATCH' });
+    setAlerts((prev) => prev.filter((a) => a.id !== id));
+  }
 
   async function markDelivered(id: string) {
     await apiFetch(`/api/admin/orders/${id}/status`, {
@@ -85,6 +110,44 @@ export function WaiterPage() {
 
       <main className="mx-auto max-w-4xl space-y-6">
         <PushAutoPrompt tenantSlug={tenant?.slug} />
+
+        {alerts.length > 0 && (
+          <section className="space-y-2">
+            <h2 className="flex items-center gap-2 text-sm font-extrabold text-red-700">
+              <BellRing className="h-4 w-4 animate-bounce" /> Llamados de Mesa ({alerts.length})
+            </h2>
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+              {alerts.map((al) => (
+                <div
+                  key={al.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border-2 border-orange-300 bg-orange-50 p-3.5"
+                >
+                  <div>
+                    <p className="text-sm font-extrabold text-stone-900">
+                      {al.type === 'request_bill'
+                        ? `💵 Mesa ${al.tableNumber} pide la cuenta`
+                        : `🔔 Mesa ${al.tableNumber} llama al mesero`}
+                    </p>
+                    {al.paymentNote && (
+                      <p className="text-xs font-semibold text-emerald-700">
+                        Pago: {al.paymentNote}
+                      </p>
+                    )}
+                    <p className="text-[10px] text-stone-500">{formatDateTime(al.createdAt)}</p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => attendAlert(al.id)}
+                    className="rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white"
+                  >
+                    Atendida ✓
+                  </button>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section>
           <h2 className="mb-3 text-sm font-extrabold text-stone-900">
             Mapa de Mesas ({tableCount})

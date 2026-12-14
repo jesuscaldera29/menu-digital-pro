@@ -347,3 +347,22 @@ export const pushSubscriptions = sqliteTable(
     index('idx_push_order').on(table.orderId),
   ],
 );
+
+export const tableAlerts = sqliteTable(
+  'table_alerts',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    tableNumber: text('table_number').notNull(),
+    type: text('type').notNull().default('call_waiter'), // 'call_waiter' | 'request_bill'
+    paymentNote: text('payment_note').default(''),
+    status: text('status').notNull().default('pending'), // 'pending' | 'attended'
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    attendedAt: text('attended_at'),
+  },
+  (table) => [index('idx_table_alerts_tenant_status').on(table.tenantId, table.status)],
+);

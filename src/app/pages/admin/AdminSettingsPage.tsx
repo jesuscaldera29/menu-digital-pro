@@ -6,6 +6,7 @@ import type { PaymentMethod, WelcomeHubConfig } from '../../types';
 
 const DEFAULT_WELCOME: WelcomeHubConfig = {
   mode: 'table_only',
+  autoPromptPush: true,
   subtitle: 'Elige una opción para comenzar',
   showMenuBtn: true,
   showCallWaiter: true,
@@ -68,6 +69,7 @@ export function AdminSettingsPage() {
     freeDeliveryFrom: '',
     minOrderAmount: 0,
     themeColor: '#ea580c',
+    tableCount: 10,
     isManuallyClosed: false,
   });
   const [days, setDays] = useState(DEFAULT_DAYS);
@@ -82,6 +84,7 @@ export function AdminSettingsPage() {
   });
   const [saving, setSaving] = useState(false);
   const [savedMsg, setSavedMsg] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
     apiFetch<{ tenant: Record<string, unknown> }>('/api/admin/settings').then((res) => {
@@ -119,6 +122,7 @@ export function AdminSettingsPage() {
         freeDeliveryFrom: t.freeDeliveryFrom != null ? String(t.freeDeliveryFrom) : '',
         minOrderAmount: Number(t.minOrderAmount || 0),
         themeColor: String(t.themeColor || '#ea580c'),
+        tableCount: Number(t.tableCount || 10),
         isManuallyClosed,
       });
     });
@@ -139,6 +143,7 @@ export function AdminSettingsPage() {
     e.preventDefault();
     setSaving(true);
     setSavedMsg(false);
+    setErrorMsg(null);
     try {
       await apiFetch('/api/admin/settings', {
         method: 'PUT',
@@ -152,6 +157,7 @@ export function AdminSettingsPage() {
           freeDeliveryFrom: form.freeDeliveryFrom ? Number(form.freeDeliveryFrom) : null,
           minOrderAmount: Number(form.minOrderAmount) || 0,
           themeColor: form.themeColor,
+          tableCount: Number(form.tableCount) || 10,
           businessHoursJson: JSON.stringify({
             isManuallyClosed: form.isManuallyClosed,
             days,
@@ -162,6 +168,8 @@ export function AdminSettingsPage() {
       });
       setSavedMsg(true);
       setTimeout(() => setSavedMsg(false), 3000);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Error guardando configuración');
     } finally {
       setSaving(false);
     }
@@ -291,6 +299,20 @@ export function AdminSettingsPage() {
               </div>
             </div>
 
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-stone-600">
+                Cantidad de mesas (QR)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={form.tableCount}
+                onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })}
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              />
+            </div>
+
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 py-2.5 text-xs font-semibold text-stone-600">
               <Upload className="h-4 w-4" /> Subir Logo (R2)
               <input
@@ -300,6 +322,20 @@ export function AdminSettingsPage() {
                 className="hidden"
               />
             </label>
+            <div>
+              <label className="mb-1 block text-xs font-semibold text-stone-600">
+                Cantidad de mesas (QR)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={200}
+                value={form.tableCount}
+                onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })}
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              />
+            </div>
+
             <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 py-2.5 text-xs font-semibold text-stone-600">
               <Upload className="h-4 w-4" /> Subir Banner (R2)
               <input
@@ -478,6 +514,7 @@ export function AdminSettingsPage() {
               { key: 'showSocials', label: '📱 Redes Sociales' },
               { key: 'showWhatsapp', label: '💬 WhatsApp' },
               { key: 'showLocation', label: '📍 Ubicación' },
+              { key: 'autoPromptPush', label: '📲 Pedir Push al cliente (QR)' },
             ].map((item) => (
               <label
                 key={item.key}
@@ -551,6 +588,7 @@ export function AdminSettingsPage() {
             <Save className="h-4 w-4" /> {saving ? 'Guardando...' : 'Guardar toda la configuración'}
           </button>
           {savedMsg && <span className="text-xs font-bold text-emerald-600">✓ Configuración guardada</span>}
+          {errorMsg && <span className="text-xs font-bold text-red-600">{errorMsg}</span>}
         </div>
       </form>
 

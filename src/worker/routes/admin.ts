@@ -12,6 +12,7 @@ import {
   products,
   productVariants,
   pushSubscriptions,
+  tableAlerts,
   tenants,
   users,
 } from '../db/schema';
@@ -21,6 +22,7 @@ import {
   getEffectiveTenantId,
   requireAdmin,
   requireAuth,
+  requireRoles,
   requireStaff,
   type AppVariables,
 } from '../middleware/auth';
@@ -58,8 +60,16 @@ const STATUS_LABELS: Record<string, string> = {
   cancelado: 'Cancelado ❌',
 };
 
+function getColombiaDatePrefix(timezone = 'America/Bogota'): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
+}
+
 // --- RESUMEN / KPIs ---
-adminRoutes.get('/stats', async (c) => {
+adminRoutes.get('/stats', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const db = getDb(c.env.DB);
@@ -72,7 +82,7 @@ adminRoutes.get('/stats', async (c) => {
     .orderBy(desc(orders.createdAt))
     .all();
 
-  const todayPrefix = new Date().toISOString().slice(0, 10);
+  const todayPrefix = getColombiaDatePrefix(tenant?.timezone || 'America/Bogota');
   const validOrders = allOrders.filter((o) => o.status !== 'cancelado');
   const todayOrders = validOrders.filter((o) => o.createdAt.startsWith(todayPrefix));
   const pendingOrders = allOrders.filter((o) =>
@@ -105,7 +115,7 @@ adminRoutes.get('/stats', async (c) => {
 });
 
 // --- DIRECTORIO DE CLIENTES ---
-adminRoutes.get('/customers', async (c) => {
+adminRoutes.get('/customers', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const db = getDb(c.env.DB);
@@ -153,7 +163,7 @@ adminRoutes.get('/customers', async (c) => {
 });
 
 // --- IMPORTAR PRODUCTOS CSV ---
-adminRoutes.post('/products/import', async (c) => {
+adminRoutes.post('/products/import', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const body = (await c.req.json().catch(() => null)) as {
@@ -280,6 +290,24 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
     );
   }
 
+  const user = c.get('user');
+  const nextStatus = parsed.data.status;
+  if (user.role === 'cook' && !['en_preparacion', 'en_camino'].includes(nextStatus)) {
+    return c.json({ error: 'Cocina solo puede pasar a En preparación o Listo' }, 403);
+  }
+  if (user.role === 'waiter' && (existing.deliveryType !== 'table' || nextStatus !== 'entregado')) {
+    return c.json({ error: 'Mesero solo puede entregar pedidos de mesa' }, 403);
+  }
+  if (
+    user.role === 'driver' &&
+    (existing.deliveryType !== 'delivery' || !['en_camino', 'entregado'].includes(nextStatus))
+  ) {
+    return c.json({ error: 'Repartidor solo puede actualizar domicilios a En camino o Entregado' }, 403);
+  }
+  if (user.role === 'cashier' && nextStatus !== 'entregado') {
+    return c.json({ error: 'Cajero solo puede marcar Entregado' }, 403);
+  }
+
   await db
     .update(orders)
     .set({ status: parsed.data.status, updatedAt: new Date().toISOString() })
@@ -301,44 +329,70 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
 });
 
 // --- CAJA / COBRO ---
-adminRoutes.post('/orders/:id/pay', async (c) => {
-  const tenantId = getEffectiveTenantId(c);
-  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
-  const orderId = c.req.param('id');
-  const body = await c.req.json().catch(() => null);
-  const parsed = payOrderSchema.safeParse(body);
-  if (!parsed.success) return c.json({ error: 'Datos de cobro inválidos' }, 400);
+adminRoutes.post(
+  '/orders/:id/pay',
+  requireRoles('cashier', 'driver', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const orderId = c.req.param('id');
+    if (!orderId) return c.json({ error: 'ID requerido' }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = payOrderSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Datos de cobro inválidos' }, 400);
 
-  const db = getDb(c.env.DB);
-  const existing = await db
-    .select()
-    .from(orders)
-    .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId)))
-    .get();
-  if (!existing) return c.json({ error: 'Pedido no encontrado' }, 404);
+    const db = getDb(c.env.DB);
+    const existing = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.tenantId, tenantId)))
+      .get();
+    if (!existing) return c.json({ error: 'Pedido no encontrado' }, 404);
 
-  const now = new Date().toISOString();
-  await db
-    .update(orders)
-    .set({
-      paymentStatus: 'paid',
-      paymentMethod: parsed.data.paymentMethod,
-      paidAmount: parsed.data.paidAmount,
-      paidAt: now,
-      updatedAt: now,
-      ...(parsed.data.markDelivered ? { status: 'entregado' } : {}),
-    })
-    .where(eq(orders.id, orderId));
+    const user = c.get('user');
+    if (user.role === 'driver' && existing.deliveryType !== 'delivery') {
+      return c.json({ error: 'Repartidor solo puede cobrar domicilios' }, 403);
+    }
 
-  return c.json({ ok: true });
-});
+    const now = new Date().toISOString();
+    await db
+      .update(orders)
+      .set({
+        paymentStatus: 'paid',
+        paymentMethod: parsed.data.paymentMethod,
+        paidAmount: parsed.data.paidAmount,
+        paidAt: now,
+        updatedAt: now,
+        ...(parsed.data.markDelivered ? { status: 'entregado' } : {}),
+      })
+      .where(eq(orders.id, orderId));
 
-adminRoutes.get('/cashier/summary', async (c) => {
-  const tenantId = getEffectiveTenantId(c);
-  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
-  const db = getDb(c.env.DB);
+    if (parsed.data.markDelivered) {
+      c.executionCtx.waitUntil(
+        notifyOrderCustomer(db, c.env, orderId, {
+          title: `Pedido ${existing.orderNumber}`,
+          body: `Tu pedido ahora está: ${STATUS_LABELS.entregado}`,
+          url: `/pedido/${existing.trackingToken}`,
+          tag: `customer-order-${orderId}`,
+          orderId,
+          orderNumber: existing.orderNumber,
+        }),
+      );
+    }
 
-  const todayPrefix = new Date().toISOString().slice(0, 10);
+    return c.json({ ok: true });
+  },
+);
+
+adminRoutes.get(
+  '/cashier/summary',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const db = getDb(c.env.DB);
+
+    const todayPrefix = getColombiaDatePrefix();
   const allToday = await db
     .select()
     .from(orders)
@@ -364,6 +418,58 @@ adminRoutes.get('/cashier/summary', async (c) => {
     byMethod,
   });
 });
+
+// --- CONTEXTO BÁSICO PARA STAFF (SIN EXPONER SETTINGS COMPLETOS) ---
+adminRoutes.get('/staff-context', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  if (!tenant) return c.json({ error: 'Negocio no encontrado' }, 404);
+  return c.json({
+    tenant: {
+      id: tenant.id,
+      slug: tenant.slug,
+      name: tenant.name,
+      tableCount: tenant.tableCount,
+    },
+  });
+});
+
+// --- ALERTAS DE MESA (LLAMAR MESERO / PEDIR CUENTA) ---
+adminRoutes.get(
+  '/table-alerts',
+  requireRoles('waiter', 'cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const db = getDb(c.env.DB);
+    const alerts = await db
+      .select()
+      .from(tableAlerts)
+      .where(and(eq(tableAlerts.tenantId, tenantId), eq(tableAlerts.status, 'pending')))
+      .orderBy(desc(tableAlerts.createdAt))
+      .all();
+    return c.json({ alerts });
+  },
+);
+
+adminRoutes.patch(
+  '/table-alerts/:id/attend',
+  requireRoles('waiter', 'cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const id = c.req.param('id');
+    if (!id) return c.json({ error: 'ID requerido' }, 400);
+    const db = getDb(c.env.DB);
+    await db
+      .update(tableAlerts)
+      .set({ status: 'attended', attendedAt: new Date().toISOString() })
+      .where(and(eq(tableAlerts.id, id), eq(tableAlerts.tenantId, tenantId)));
+    return c.json({ ok: true });
+  },
+);
 
 // --- PERSONAL / ROLES ---
 adminRoutes.get('/staff', requireAdmin, async (c) => {
@@ -423,6 +529,16 @@ adminRoutes.patch('/staff/:id', requireAdmin, async (c) => {
   if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
 
   const db = getDb(c.env.DB);
+  const targetUser = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.tenantId, tenantId)))
+    .get();
+  if (!targetUser) return c.json({ error: 'Usuario no encontrado' }, 404);
+  if (targetUser.role === 'owner' && c.get('user').role !== 'owner' && c.get('user').role !== 'superadmin') {
+    return c.json({ error: 'Solo el dueño o superadmin puede modificar al dueño' }, 403);
+  }
+
   const updateData: Record<string, unknown> = {};
   if (parsed.data.name !== undefined) updateData.name = parsed.data.name.trim();
   if (parsed.data.role !== undefined) updateData.role = parsed.data.role;
@@ -446,12 +562,20 @@ adminRoutes.delete('/staff/:id', requireAdmin, async (c) => {
   const user = c.get('user');
   if (id === user.sub) return c.json({ error: 'No puedes eliminar tu propio usuario' }, 400);
   const db = getDb(c.env.DB);
+  const targetUser = await db
+    .select({ id: users.id, role: users.role })
+    .from(users)
+    .where(and(eq(users.id, id), eq(users.tenantId, tenantId)))
+    .get();
+  if (targetUser?.role === 'owner') {
+    return c.json({ error: 'No se puede eliminar al dueño del negocio' }, 403);
+  }
   await db.delete(users).where(and(eq(users.id, id), eq(users.tenantId, tenantId)));
   return c.json({ ok: true });
 });
 
 // --- CATÁLOGO ---
-adminRoutes.get('/catalog', async (c) => {
+adminRoutes.get('/catalog', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const db = getDb(c.env.DB);
@@ -503,7 +627,7 @@ adminRoutes.get('/catalog', async (c) => {
   });
 });
 
-adminRoutes.post('/categories', async (c) => {
+adminRoutes.post('/categories', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const body = await c.req.json().catch(() => null);
@@ -529,10 +653,11 @@ adminRoutes.post('/categories', async (c) => {
   return c.json({ id, slug }, 201);
 });
 
-adminRoutes.patch('/categories/:id', async (c) => {
+adminRoutes.patch('/categories/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const body = await c.req.json().catch(() => null);
   const parsed = categorySchema.partial().safeParse(body);
   if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
@@ -546,16 +671,17 @@ adminRoutes.patch('/categories/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-adminRoutes.delete('/categories/:id', async (c) => {
+adminRoutes.delete('/categories/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const db = getDb(c.env.DB);
   await db.delete(categories).where(and(eq(categories.id, id), eq(categories.tenantId, tenantId)));
   return c.json({ ok: true });
 });
 
-adminRoutes.post('/products', async (c) => {
+adminRoutes.post('/products', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const body = await c.req.json().catch(() => null);
@@ -563,6 +689,12 @@ adminRoutes.post('/products', async (c) => {
   if (!parsed.success) return c.json({ error: 'Datos inválidos', details: parsed.error.flatten() }, 400);
 
   const db = getDb(c.env.DB);
+  const cat = await db
+    .select({ id: categories.id })
+    .from(categories)
+    .where(and(eq(categories.id, parsed.data.categoryId), eq(categories.tenantId, tenantId)))
+    .get();
+  if (!cat) return c.json({ error: 'Categoría no pertenece a este negocio' }, 400);
   const id = crypto.randomUUID();
   const slug = parsed.data.slug ? slugify(parsed.data.slug) : `${slugify(parsed.data.name)}-${id.slice(0, 4)}`;
 
@@ -609,10 +741,11 @@ adminRoutes.post('/products', async (c) => {
   return c.json({ id, slug }, 201);
 });
 
-adminRoutes.patch('/products/:id', async (c) => {
+adminRoutes.patch('/products/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const body = await c.req.json().catch(() => null);
   const parsed = productSchema.partial().safeParse(body);
   if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
@@ -666,10 +799,11 @@ adminRoutes.patch('/products/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-adminRoutes.delete('/products/:id', async (c) => {
+adminRoutes.delete('/products/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const db = getDb(c.env.DB);
 
   const existing = await db
@@ -686,7 +820,7 @@ adminRoutes.delete('/products/:id', async (c) => {
 });
 
 // --- GRUPOS DE EXTRAS ---
-adminRoutes.post('/extra-groups', async (c) => {
+adminRoutes.post('/extra-groups', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const body = await c.req.json().catch(() => null);
@@ -720,10 +854,11 @@ adminRoutes.post('/extra-groups', async (c) => {
   return c.json({ id }, 201);
 });
 
-adminRoutes.patch('/extra-groups/:id', async (c) => {
+adminRoutes.patch('/extra-groups/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const body = await c.req.json().catch(() => null);
   const parsed = extraGroupSchema.safeParse(body);
   if (!parsed.success) return c.json({ error: 'Datos inválidos' }, 400);
@@ -763,17 +898,18 @@ adminRoutes.patch('/extra-groups/:id', async (c) => {
   return c.json({ ok: true });
 });
 
-adminRoutes.delete('/extra-groups/:id', async (c) => {
+adminRoutes.delete('/extra-groups/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const db = getDb(c.env.DB);
   await db.delete(extraGroups).where(and(eq(extraGroups.id, id), eq(extraGroups.tenantId, tenantId)));
   return c.json({ ok: true });
 });
 
 // --- CUPONES ---
-adminRoutes.get('/coupons', async (c) => {
+adminRoutes.get('/coupons', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const db = getDb(c.env.DB);
@@ -781,7 +917,7 @@ adminRoutes.get('/coupons', async (c) => {
   return c.json({ coupons: list });
 });
 
-adminRoutes.post('/coupons', async (c) => {
+adminRoutes.post('/coupons', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const body = await c.req.json().catch(() => null);
@@ -805,17 +941,18 @@ adminRoutes.post('/coupons', async (c) => {
   return c.json({ id }, 201);
 });
 
-adminRoutes.delete('/coupons/:id', async (c) => {
+adminRoutes.delete('/coupons/:id', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
   const db = getDb(c.env.DB);
   await db.delete(coupons).where(and(eq(coupons.id, id), eq(coupons.tenantId, tenantId)));
   return c.json({ ok: true });
 });
 
 // --- CONFIGURACIÓN DEL NEGOCIO ---
-adminRoutes.get('/settings', async (c) => {
+adminRoutes.get('/settings', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
   const db = getDb(c.env.DB);
@@ -844,7 +981,7 @@ adminRoutes.put('/settings', requireAdmin, async (c) => {
 });
 
 // --- SUBIDA DE IMÁGENES A R2 ---
-adminRoutes.post('/upload', async (c) => {
+adminRoutes.post('/upload', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
 

@@ -13,12 +13,15 @@ export function PushAutoPrompt({ tenantSlug }: Props) {
 
   useEffect(() => {
     if (attempted.current) return;
-    attempted.current = true;
 
     initNativePushIfAvailable().then((isNative) => {
-      if (!isNative && push.supported && push.permission === 'default') {
-        push.subscribe({ role: 'admin', tenantSlug }).catch(() => {});
-      } else if (!isNative && push.supported && push.permission === 'granted' && !push.subscribed) {
+      if (isNative) {
+        attempted.current = true;
+        return;
+      }
+      if (!push.supported) return;
+      attempted.current = true;
+      if (push.permission === 'default' || (push.permission === 'granted' && !push.subscribed)) {
         push.subscribe({ role: 'admin', tenantSlug }).catch(() => {});
       }
     });

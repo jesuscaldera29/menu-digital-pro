@@ -27,6 +27,7 @@ export function TrackingPage() {
   const [error, setError] = useState<string | null>(null);
 
   const push = usePushNotifications();
+  const { supported: pushSupported, permission: pushPermission, subscribe: pushSubscribe } = push;
   const prevStatusRef = useRef<OrderDTO['status'] | null>(null);
   const autoSubscribedRef = useRef(false);
 
@@ -40,27 +41,33 @@ export function TrackingPage() {
         prevStatusRef.current = res.order.status;
         setOrder(res.order);
         setTenant(res.tenant);
+        setError(null);
 
         if (
           !autoSubscribedRef.current &&
           res.tenant &&
-          push.supported &&
-          push.permission === 'granted' &&
+          pushSupported &&
+          pushPermission === 'granted' &&
           res.order.status !== 'entregado'
         ) {
           autoSubscribedRef.current = true;
-          push
-            .subscribe({
-              role: 'customer',
-              tenantSlug: res.tenant.slug,
-              orderId: res.order.id,
-            })
-            .catch(() => {});
+          pushSubscribe({
+            role: 'customer',
+            tenantSlug: res.tenant.slug,
+            orderId: res.order.id,
+          }).catch(() => {});
         }
       })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Pedido no encontrado'))
+      .catch((err) => {
+        setOrder((prev) => {
+          if (!prev) {
+            setError(err instanceof Error ? err.message : 'Pedido no encontrado');
+          }
+          return prev;
+        });
+      })
       .finally(() => setLoading(false));
-  }, [token, push]);
+  }, [token, pushSupported, pushPermission, pushSubscribe]);
 
   useEffect(() => {
     loadOrder();
@@ -88,7 +95,11 @@ export function TrackingPage() {
     );
   }
 
-  const currentStepIdx = STEPS.findIndex((s) => s.key === order.status);
+  const visibleSteps =
+    order.deliveryType === 'delivery'
+      ? STEPS
+      : STEPS.filter((s) => s.key !== 'en_camino');
+  const currentStepIdx = visibleSteps.findIndex((s) => s.key === order.status);
 
   return (
     <div className="min-h-screen bg-stone-50 p-4 pb-16">
@@ -113,7 +124,7 @@ export function TrackingPage() {
             </div>
           ) : (
             <div className="mt-6 space-y-4">
-              {STEPS.map((step, idx) => {
+              {visibleSteps.map((step, idx) => {
                 const Icon = step.icon;
                 const active = idx <= currentStepIdx;
                 const isCurrent = idx === currentStepIdx;
@@ -168,6 +179,9 @@ export function TrackingPage() {
               🔔 Notificaciones activadas para este pedido
             </p>
           )}
+          {push.error && (
+            <p className="mt-2 text-center text-xs font-medium text-red-600">{push.error}</p>
+          )}
         </div>
 
         <div className="rounded-3xl bg-white p-6 shadow-xs ring-1 ring-stone-100">
@@ -221,7 +235,11 @@ export function TrackingPage() {
 
         <div className="flex gap-3">
           <Link
-            to={tenant?.slug ? `/m/${tenant.slug}` : '/'}
+            to={
+              tenant?.slug
+                ? `/m/${tenant.slug}${order.tableNumber ? `?mesa=${encodeURIComponent(order.tableNumber)}` : ''}`
+                : '/'
+            }
             className="flex-1 rounded-2xl bg-white py-3 text-center text-sm font-bold text-stone-700 shadow-xs ring-1 ring-stone-200"
           >
             Volver al menú

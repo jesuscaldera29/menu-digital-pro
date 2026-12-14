@@ -61,12 +61,12 @@ export function AdminCatalogPage() {
         setCategories(res.categories);
         setProducts(res.products);
         setExtraGroups(res.extraGroups);
-        if (res.categories.length && !prodForm.categoryId) {
-          setProdForm((f) => ({ ...f, categoryId: res.categories[0].id }));
+        if (res.categories.length) {
+          setProdForm((f) => ({ ...f, categoryId: f.categoryId || res.categories[0].id }));
         }
       })
       .finally(() => setLoading(false));
-  }, [prodForm.categoryId]);
+  }, []);
 
   useEffect(() => {
     loadCatalog();

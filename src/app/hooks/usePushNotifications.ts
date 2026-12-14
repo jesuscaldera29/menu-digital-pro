@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../lib/api';
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -102,5 +102,8 @@ export function usePushNotifications() {
     [supported],
   );
 
-  return { supported, permission, subscribed, loading, error, subscribe };
+  return useMemo(
+    () => ({ supported, permission, subscribed, loading, error, subscribe }),
+    [supported, permission, subscribed, loading, error, subscribe],
+  );
 }

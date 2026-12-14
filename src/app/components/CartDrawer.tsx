@@ -88,6 +88,12 @@ export function CartDrawer({
     e.preventDefault();
     setError(null);
 
+    if (tenant.minOrderAmount > 0 && subtotal < tenant.minOrderAmount) {
+      setError(
+        `El pedido mínimo es de ${formatCOP(tenant.minOrderAmount)} COP (llevas ${formatCOP(subtotal)}).`,
+      );
+      return;
+    }
     if (!customerName.trim() || (deliveryType !== 'table' && !customerPhone.trim())) {
       setError('Ingresa tu nombre y número de celular.');
       return;
@@ -254,7 +260,10 @@ export function CartDrawer({
                     <div className="flex items-center rounded-xl border border-stone-200 bg-white">
                       <button
                         type="button"
-                        onClick={() => onUpdateQty(item.cartKey, -1)}
+                        onClick={() => {
+                          setAppliedCoupon(null);
+                          onUpdateQty(item.cartKey, -1);
+                        }}
                         className="p-1.5 text-stone-600"
                       >
                         <Minus className="h-3.5 w-3.5" />
@@ -262,7 +271,10 @@ export function CartDrawer({
                       <span className="w-6 text-center text-xs font-bold">{item.quantity}</span>
                       <button
                         type="button"
-                        onClick={() => onUpdateQty(item.cartKey, 1)}
+                        onClick={() => {
+                          setAppliedCoupon(null);
+                          onUpdateQty(item.cartKey, 1);
+                        }}
                         className="p-1.5 text-stone-600"
                       >
                         <Plus className="h-3.5 w-3.5" />
