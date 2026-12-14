@@ -1,6 +1,7 @@
 import { CheckCircle2, LogOut, MapPin, MessageCircle, Navigation, RefreshCw, Truck } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BackButton } from '../../components/BackButton';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
@@ -69,6 +70,7 @@ export function DriverPage() {
     <div className="min-h-screen bg-stone-50 p-4 pb-16">
       <header className="mx-auto mb-5 flex max-w-3xl items-center justify-between rounded-2xl bg-white px-5 py-3.5 shadow-xs ring-1 ring-stone-200">
         <div className="flex items-center gap-3">
+          <BackButton fallbackTo="/admin/resumen" />
           <Truck className="h-6 w-6 text-orange-600" />
           <div>
             <h1 className="text-base font-extrabold text-stone-900">Portal Repartidor</h1>

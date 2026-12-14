@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BackButton } from '../../components/BackButton';
 import { ProductModal } from '../../components/ProductModal';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
@@ -303,6 +304,7 @@ export function WaiterPage() {
     <div className="min-h-screen bg-stone-50 p-4 pb-20">
       <header className="mx-auto mb-5 flex max-w-5xl flex-wrap items-center justify-between gap-3 rounded-3xl bg-white px-5 py-4 shadow-xs ring-1 ring-stone-200/80">
         <div className="flex items-center gap-3.5">
+          <BackButton fallbackTo="/admin/resumen" />
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-orange-100 text-orange-600 shadow-inner">
             <Utensils className="h-5 w-5" />
           </div>

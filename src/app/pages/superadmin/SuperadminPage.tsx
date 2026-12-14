@@ -1,6 +1,7 @@
-import { Building2, ExternalLink, Globe, Image as ImageIcon, LogOut, Plus, RotateCcw, ShieldCheck, Upload } from 'lucide-react';
+import { Building2, Download, ExternalLink, Globe, Image as ImageIcon, LogOut, Plus, RotateCcw, ShieldCheck, Smartphone, Upload } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { BackButton } from '../../components/BackButton';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 
@@ -59,11 +60,19 @@ export function SuperadminPage() {
     ownerPassword: '',
   });
   const [error, setError] = useState<string | null>(null);
-  const [branding, setBranding] = useState<{ appName: string; logoUrl: string | null }>({
+  const [branding, setBranding] = useState<{
+    appName: string;
+    logoUrl: string | null;
+    apkUrl: string | null;
+    apkVersion: string;
+  }>({
     appName: 'Menú Digital Pro',
     logoUrl: null,
+    apkUrl: null,
+    apkVersion: '1.1.0',
   });
   const [appNameDraft, setAppNameDraft] = useState('Menú Digital Pro');
+  const [apkVersionDraft, setApkVersionDraft] = useState('1.1.0');
   const [brandingBusy, setBrandingBusy] = useState(false);
   const [brandingMsg, setBrandingMsg] = useState<string | null>(null);
 
@@ -71,9 +80,16 @@ export function SuperadminPage() {
     Promise.all([
       apiFetch<typeof stats>('/api/superadmin/stats'),
       apiFetch<{ tenants: TenantRow[] }>('/api/superadmin/tenants'),
-      apiFetch<{ appName: string; logoUrl: string | null }>('/api/public/platform').catch(() => ({
+      apiFetch<{
+        appName: string;
+        logoUrl: string | null;
+        apkUrl: string | null;
+        apkVersion: string;
+      }>('/api/public/platform').catch(() => ({
         appName: 'Menú Digital Pro',
         logoUrl: null,
+        apkUrl: null,
+        apkVersion: '1.1.0',
       })),
     ])
       .then(([s, t, b]) => {
@@ -81,6 +97,7 @@ export function SuperadminPage() {
         setTenants(t.tenants);
         setBranding(b);
         setAppNameDraft(b.appName);
+        setApkVersionDraft(b.apkVersion || '1.1.0');
       })
       .catch(() => navigate('/login'));
   }, [navigate]);
@@ -180,7 +197,7 @@ export function SuperadminPage() {
     try {
       const fd = new FormData();
       fd.append('file', file);
-      const updated = await apiFetch<{ appName: string; logoUrl: string | null }>(
+      const updated = await apiFetch<typeof branding>(
         '/api/superadmin/branding/logo',
         { method: 'POST', body: fd },
       );
@@ -193,12 +210,35 @@ export function SuperadminPage() {
     }
   }
 
+  async function handleUploadApk(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBrandingBusy(true);
+    setBrandingMsg(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('version', apkVersionDraft.trim() || '1.1.0');
+      const updated = await apiFetch<typeof branding>('/api/superadmin/branding/apk', {
+        method: 'POST',
+        body: fd,
+      });
+      setBranding(updated);
+      setBrandingMsg(`✅ APK v${updated.apkVersion} subido y disponible en /descargar.`);
+    } catch (err) {
+      setBrandingMsg(err instanceof Error ? err.message : 'Error subiendo APK');
+    } finally {
+      setBrandingBusy(false);
+    }
+  }
+
   async function handleSaveAppName(e: React.FormEvent) {
     e.preventDefault();
     setBrandingBusy(true);
     setBrandingMsg(null);
     try {
-      const updated = await apiFetch<{ appName: string; logoUrl: string | null }>(
+      const updated = await apiFetch<typeof branding>(
         '/api/superadmin/branding',
         { method: 'PATCH', body: JSON.stringify({ appName: appNameDraft }) },
       );
@@ -215,7 +255,7 @@ export function SuperadminPage() {
     setBrandingBusy(true);
     setBrandingMsg(null);
     try {
-      const updated = await apiFetch<{ appName: string; logoUrl: string | null }>(
+      const updated = await apiFetch<typeof branding>(
         '/api/superadmin/branding',
         { method: 'PATCH', body: JSON.stringify({ logoUrl: null }) },
       );
@@ -231,6 +271,7 @@ export function SuperadminPage() {
       <div className="mx-auto max-w-5xl space-y-6">
         <header className="flex items-center justify-between rounded-2xl bg-stone-900 p-5 text-white">
           <div className="flex items-center gap-3">
+            <BackButton fallbackTo="/login" variant="dark" />
             <ShieldCheck className="h-7 w-7 text-orange-400" />
             <div>
               <h1 className="text-lg font-extrabold">Superadmin • Plataforma SaaS</h1>
@@ -339,6 +380,48 @@ export function SuperadminPage() {
             </button>
           </form>
           {brandingMsg && <p className="mt-2 text-xs font-semibold text-stone-700">{brandingMsg}</p>}
+
+          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <Smartphone className="h-5 w-5 shrink-0 text-emerald-600" />
+              <div>
+                <p className="text-xs font-extrabold text-stone-900">
+                  Descarga de App (Android APK + iOS PWA)
+                </p>
+                <p className="text-[11px] text-stone-500">
+                  {branding.apkUrl
+                    ? `APK v${branding.apkVersion} activo para descarga`
+                    : 'Sube aquí el .apk compilado para habilitar la descarga directa'}
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="text"
+                value={apkVersionDraft}
+                onChange={(e) => setApkVersionDraft(e.target.value)}
+                placeholder="1.1.0"
+                className="w-20 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-bold text-stone-800"
+                title="Versión del APK"
+              />
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500">
+                <Upload className="h-3.5 w-3.5" /> Subir APK
+                <input
+                  type="file"
+                  accept=".apk,application/vnd.android.package-archive"
+                  disabled={brandingBusy}
+                  onChange={handleUploadApk}
+                  className="hidden"
+                />
+              </label>
+              <Link
+                to="/descargar"
+                className="inline-flex items-center gap-1 rounded-xl bg-white px-3 py-1.5 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100"
+              >
+                <Download className="h-3.5 w-3.5" /> Abrir /descargar
+              </Link>
+            </div>
+          </div>
         </section>
 
         {/* Crear Negocio */}

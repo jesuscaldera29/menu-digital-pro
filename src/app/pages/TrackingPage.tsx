@@ -1,6 +1,7 @@
 import { Bell, Check, CheckCircle2, ChefHat, Clock, Copy, MessageCircle, PackageCheck, Truck } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import { BackButton } from '../components/BackButton';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch } from '../lib/api';
 import { formatCOP, formatDateTime } from '../lib/format';
@@ -144,8 +145,17 @@ export function TrackingPage() {
           )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-5">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-start gap-3">
+              <BackButton
+                fallbackTo={
+                  tenant?.slug
+                    ? `/m/${tenant.slug}${order.tableNumber ? `?mesa=${encodeURIComponent(order.tableNumber)}` : ''}`
+                    : '/'
+                }
+                className="mt-1"
+              />
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-stone-400">
                   {tenant?.name || 'Seguimiento de pedido'}
                 </span>
@@ -169,6 +179,7 @@ export function TrackingPage() {
                 Pedido {order.orderNumber}
               </h1>
               <p className="mt-0.5 text-xs text-stone-500">{formatDateTime(order.createdAt)}</p>
+              </div>
             </div>
 
             <div className="inline-flex items-center gap-2 rounded-2xl bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 ring-1 ring-emerald-200/80">

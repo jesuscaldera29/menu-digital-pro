@@ -168,7 +168,12 @@ superadminRoutes.delete('/tenants/:id', async (c) => {
 
 // --- MARCA Y LOGO PRINCIPAL DE LA PLATAFORMA (LOGIN) ---
 async function readPlatformBranding(media: R2Bucket) {
-  const defaults = { appName: 'Menú Digital Pro', logoUrl: null as string | null };
+  const defaults = {
+    appName: 'Menú Digital Pro',
+    logoUrl: null as string | null,
+    apkUrl: null as string | null,
+    apkVersion: '1.1.0',
+  };
   try {
     const obj = await media.get('platform/branding.json');
     if (obj) {
@@ -176,6 +181,8 @@ async function readPlatformBranding(media: R2Bucket) {
       return {
         appName: parsed.appName?.trim() || defaults.appName,
         logoUrl: parsed.logoUrl || null,
+        apkUrl: parsed.apkUrl || null,
+        apkVersion: parsed.apkVersion?.trim() || defaults.apkVersion,
       };
     }
   } catch {
@@ -214,15 +221,49 @@ superadminRoutes.post('/branding/logo', async (c) => {
   return c.json(updated, 201);
 });
 
+superadminRoutes.post('/branding/apk', async (c) => {
+  const formData = await c.req.formData().catch(() => null);
+  const file = formData?.get('file');
+  const versionRaw = formData?.get('version');
+  if (!file || !(file instanceof File)) {
+    return c.json({ error: 'Archivo APK requerido (campo "file")' }, 400);
+  }
+  if (file.size > 80 * 1024 * 1024) {
+    return c.json({ error: 'El APK supera el límite de 80 MB' }, 400);
+  }
+
+  const key = `platform/menu-digital-pro-${Date.now()}.apk`;
+  await c.env.MEDIA.put(key, file.stream(), {
+    httpMetadata: {
+      contentType: 'application/vnd.android.package-archive',
+      contentDisposition: 'attachment; filename="menu-digital-pro.apk"',
+      cacheControl: 'public, max-age=31536000, immutable',
+    },
+  });
+
+  const current = await readPlatformBranding(c.env.MEDIA);
+  const nextVersion =
+    typeof versionRaw === 'string' && versionRaw.trim() ? versionRaw.trim() : current.apkVersion;
+  const updated = { ...current, apkUrl: `/media/${key}`, apkVersion: nextVersion };
+  await c.env.MEDIA.put('platform/branding.json', JSON.stringify(updated), {
+    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
+  });
+
+  return c.json(updated, 201);
+});
+
 superadminRoutes.patch('/branding', async (c) => {
   const body = (await c.req.json().catch(() => null)) as {
     appName?: string;
     logoUrl?: string | null;
+    apkVersion?: string;
   } | null;
   const current = await readPlatformBranding(c.env.MEDIA);
   const updated = {
     appName: body?.appName !== undefined ? body.appName.trim() || 'Menú Digital Pro' : current.appName,
     logoUrl: body?.logoUrl !== undefined ? body.logoUrl : current.logoUrl,
+    apkUrl: current.apkUrl,
+    apkVersion: body?.apkVersion?.trim() || current.apkVersion,
   };
   await c.env.MEDIA.put('platform/branding.json', JSON.stringify(updated), {
     httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BackButton } from '../../components/BackButton';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -423,6 +424,7 @@ export function KitchenPage() {
     <div className="min-h-screen bg-stone-900 p-4 text-white">
       <header className="mx-auto mb-4 flex max-w-6xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-stone-800 px-5 py-3.5">
         <div className="flex items-center gap-3">
+          <BackButton fallbackTo="/admin/resumen" variant="dark" />
           <ChefHat className="h-7 w-7 text-orange-400" />
           <div>
             <h1 className="text-lg font-extrabold">Cocina (KDS en Vivo)</h1>

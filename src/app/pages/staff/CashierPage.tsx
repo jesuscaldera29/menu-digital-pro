@@ -1,6 +1,7 @@
 import { Banknote, BellRing, CheckCircle2, LogOut, RefreshCw, Utensils, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { BackButton } from '../../components/BackButton';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
@@ -165,6 +166,7 @@ export function CashierPage() {
     <div className="min-h-screen bg-stone-50 p-4 pb-16">
       <header className="mx-auto mb-5 flex max-w-5xl items-center justify-between rounded-2xl bg-white px-5 py-3.5 shadow-xs ring-1 ring-stone-200">
         <div className="flex items-center gap-3">
+          <BackButton fallbackTo="/admin/resumen" />
           <Banknote className="h-6 w-6 text-emerald-600" />
           <div>
             <h1 className="text-base font-extrabold text-stone-900">Caja y Cobros</h1>

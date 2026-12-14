@@ -560,7 +560,12 @@ publicRoutes.post('/table-alerts', async (c) => {
 });
 
 publicRoutes.get('/platform', async (c) => {
-  const defaults = { appName: 'Menú Digital Pro', logoUrl: null as string | null };
+  const defaults = {
+    appName: 'Menú Digital Pro',
+    logoUrl: null as string | null,
+    apkUrl: null as string | null,
+    apkVersion: '1.1.0',
+  };
   try {
     const obj = await c.env.MEDIA.get('platform/branding.json');
     if (obj) {
@@ -569,6 +574,8 @@ publicRoutes.get('/platform', async (c) => {
         {
           appName: parsed.appName?.trim() || defaults.appName,
           logoUrl: parsed.logoUrl || null,
+          apkUrl: parsed.apkUrl || null,
+          apkVersion: parsed.apkVersion?.trim() || defaults.apkVersion,
         },
         200,
         { 'Cache-Control': 'no-store' },

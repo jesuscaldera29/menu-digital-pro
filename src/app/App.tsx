@@ -1,5 +1,6 @@
 import { Capacitor } from '@capacitor/core';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { DownloadAppPage } from './pages/DownloadAppPage';
 import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
 import { TrackingPage } from './pages/TrackingPage';
@@ -27,6 +28,8 @@ export function App() {
         <Route path="/m/:slug" element={<MenuPage />} />
         <Route path="/pedido/:token" element={<TrackingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/descargar" element={<DownloadAppPage />} />
+        <Route path="/app" element={<DownloadAppPage />} />
 
         <Route path="/admin" element={<AdminLayout />}>
           <Route index element={<Navigate to="/admin/resumen" replace />} />
