@@ -190,5 +190,5 @@ INSERT INTO coupons (id, tenant_id, code, discount_type, discount_value, min_ord
   ('cup-2', '${tenantId}', 'DEMO5000', 'fixed', 5000, 30000, 1);
 `;
 
-writeFileSync('drizzle/seed_demo.sql', sql.trim() + '\n');
-console.log('Generated drizzle/seed_demo.sql successfully');
+writeFileSync('scripts/seed_demo.sql', sql.trim() + '\n');
+console.log('Generated scripts/seed_demo.sql successfully');

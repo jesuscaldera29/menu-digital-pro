@@ -34,7 +34,7 @@ VALUES (
   'demo-owner-001',
   'demo-tenant-001',
   'demo@menudigital.pro',
-  'pbkdf2:100000:KYY181oJooqfTSrYrqm05w:sPy3lx578leoN65ZYoKn0fwWmnBsGnP9hAPDFEBMXTc',
+  'pbkdf2:100000:aC487jJ4yGHwJI10mw7O8A:qvsIpnWyaxxS3mV-RyR-zsWkUImbwX-YHFQq_V-MQqM',
   'Admin Demo',
   'owner',
   1

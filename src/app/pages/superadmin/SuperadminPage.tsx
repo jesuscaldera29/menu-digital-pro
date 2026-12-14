@@ -208,7 +208,11 @@ export function SuperadminPage() {
           <h2 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
             <Plus className="h-4 w-4 text-orange-600" /> Crear Nuevo Negocio + Dueño
           </h2>
-          <form onSubmit={handleCreateTenant} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <form
+            onSubmit={handleCreateTenant}
+            autoComplete="off"
+            className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3"
+          >
             <input
               type="text"
               required
