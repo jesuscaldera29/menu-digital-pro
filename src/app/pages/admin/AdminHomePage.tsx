@@ -11,6 +11,7 @@ interface StatsResponse {
     slug: string;
     name: string;
     customDomain: string | null;
+    tableCount?: number;
   } | null;
   stats: {
     ordersToday: number;
@@ -32,14 +33,23 @@ interface StatsResponse {
 
 export function AdminHomePage() {
   const [data, setData] = useState<StatsResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [qrTable, setQrTable] = useState<string>('');
 
   useEffect(() => {
     apiFetch<StatsResponse>('/api/admin/stats')
       .then(setData)
-      .catch(() => {});
+      .catch((err) => setError(err instanceof Error ? err.message : 'No pudimos cargar el resumen'));
   }, []);
+
+  if (error) {
+    return (
+      <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-center">
+        <p className="text-sm font-bold text-rose-700">{error}</p>
+      </div>
+    );
+  }
 
   if (!data) {
     return (
@@ -180,7 +190,7 @@ export function AdminHomePage() {
             className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-semibold"
           >
             <option value="">QR General (Sin mesa)</option>
-            {Array.from({ length: 20 }, (_, i) => i + 1).map((n) => (
+            {Array.from({ length: Math.max(1, data.tenant?.tableCount || 10) }, (_, i) => i + 1).map((n) => (
               <option key={n} value={String(n)}>
                 Mesa {n}
               </option>

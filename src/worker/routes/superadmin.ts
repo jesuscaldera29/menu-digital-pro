@@ -1,7 +1,7 @@
 import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { getDb } from '../db';
-import { categories, orders, tenants, users } from '../db/schema';
+import { categories, leads, orders, tenants, users } from '../db/schema';
 import { hashPassword } from '../lib/auth';
 import { requireAuth, requireSuperadmin, type AppVariables } from '../middleware/auth';
 import type { Env } from '../types';
@@ -164,6 +164,7 @@ superadminRoutes.patch('/tenants/:id', async (c) => {
   if (parsed.data.plan !== undefined) updateData.plan = parsed.data.plan;
   if (parsed.data.isActive !== undefined) updateData.isActive = parsed.data.isActive;
   if (parsed.data.tableCount !== undefined) updateData.tableCount = parsed.data.tableCount;
+  if (parsed.data.planExpiresAt !== undefined) updateData.planExpiresAt = parsed.data.planExpiresAt;
   if (parsed.data.featuresJson !== undefined) updateData.featuresJson = parsed.data.featuresJson;
 
   await db.update(tenants).set(updateData).where(eq(tenants.id, id));
@@ -240,12 +241,20 @@ superadminRoutes.post('/branding/logo', async (c) => {
   }
 
   const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
-  const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif', 'svg'].includes(ext) ? ext : 'webp';
+  const extMimeMap: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    gif: 'image/gif',
+  };
+  const safeExt = extMimeMap[ext] ? ext : 'webp';
   const key = `platform/logo-${Date.now()}.${safeExt}`;
 
   await c.env.MEDIA.put(key, file.stream(), {
     httpMetadata: {
-      contentType: file.type || (safeExt === 'svg' ? 'image/svg+xml' : 'image/webp'),
+      contentType: extMimeMap[safeExt],
       cacheControl: 'public, max-age=31536000, immutable',
     },
   });
@@ -331,51 +340,19 @@ superadminRoutes.patch('/branding', async (c) => {
   return c.json(updated);
 });
 
-// --- PROSPECTOS / VENTAS DESDE LANDING PAGE ---
-interface LeadRow {
-  id: string;
-  businessName: string;
-  contactName: string;
-  phone: string;
-  email: string;
-  city: string;
-  intent: 'buy' | 'contact';
-  status: string;
-  createdAt: string;
-}
-
 superadminRoutes.get('/leads', async (c) => {
-  let leads: LeadRow[] = [];
-  try {
-    const obj = await c.env.MEDIA.get('platform/leads.json');
-    if (obj) {
-      const parsed = await obj.json();
-      if (Array.isArray(parsed)) leads = parsed as LeadRow[];
-    }
-  } catch {
-    // ignore
-  }
-  return c.json({ leads }, 200, { 'Cache-Control': 'no-store' });
+  const db = getDb(c.env.DB);
+  const rows = await db.select().from(leads).orderBy(desc(leads.createdAt)).limit(500).all();
+  return c.json({ leads: rows }, 200, { 'Cache-Control': 'no-store' });
 });
 
 superadminRoutes.patch('/leads/:id', async (c) => {
   const id = c.req.param('id');
   const body = (await c.req.json().catch(() => null)) as { status?: string } | null;
-  let leads: LeadRow[] = [];
-  try {
-    const obj = await c.env.MEDIA.get('platform/leads.json');
-    if (obj) {
-      const parsed = await obj.json();
-      if (Array.isArray(parsed)) leads = parsed as LeadRow[];
-    }
-  } catch {
-    // ignore
-  }
-  const updated = leads.map((l) =>
-    l.id === id ? { ...l, status: body?.status || 'contactado' } : l,
-  );
-  await c.env.MEDIA.put('platform/leads.json', JSON.stringify(updated), {
-    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
-  });
+  const db = getDb(c.env.DB);
+  await db
+    .update(leads)
+    .set({ status: body?.status || 'contactado' })
+    .where(eq(leads.id, id));
   return c.json({ ok: true });
 });

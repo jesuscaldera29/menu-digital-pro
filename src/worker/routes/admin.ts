@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gte, inArray, lte, ne } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { getDb } from '../db';
 import {
@@ -685,9 +685,13 @@ adminRoutes.patch('/staff/:id', requireAdmin, async (c) => {
   const updateData: Record<string, unknown> = {};
   if (parsed.data.name !== undefined) updateData.name = parsed.data.name.trim();
   if (parsed.data.role !== undefined) updateData.role = parsed.data.role;
-  if (parsed.data.isActive !== undefined) updateData.isActive = parsed.data.isActive;
+  if (parsed.data.isActive !== undefined) {
+    updateData.isActive = parsed.data.isActive;
+    if (!parsed.data.isActive) updateData.tokenVersion = sql`${users.tokenVersion} + 1`;
+  }
   if (parsed.data.password) {
     updateData.passwordHash = await hashPassword(parsed.data.password);
+    updateData.tokenVersion = sql`${users.tokenVersion} + 1`;
   }
 
   await db
@@ -851,7 +855,10 @@ adminRoutes.post('/products', requireAdmin, async (c) => {
     basePrice: parsed.data.basePrice,
     compareAtPrice: parsed.data.compareAtPrice ?? null,
     imageUrl: parsed.data.imageUrl,
-    r2Key: parsed.data.r2Key ?? null,
+    r2Key:
+      parsed.data.r2Key && parsed.data.r2Key.startsWith(`${tenantId}/`)
+        ? parsed.data.r2Key
+        : null,
     isAvailable: parsed.data.isAvailable,
     isFeatured: parsed.data.isFeatured,
     sortOrder: parsed.data.sortOrder,
@@ -872,13 +879,21 @@ adminRoutes.post('/products', requireAdmin, async (c) => {
   }
 
   if (parsed.data.extraGroupIds.length) {
-    await db.insert(productExtraGroups).values(
-      parsed.data.extraGroupIds.map((gid, idx) => ({
-        productId: id,
-        groupId: gid,
-        sortOrder: idx,
-      })),
-    );
+    const validGroups = await db
+      .select({ id: extraGroups.id })
+      .from(extraGroups)
+      .where(and(inArray(extraGroups.id, parsed.data.extraGroupIds), eq(extraGroups.tenantId, tenantId)))
+      .all();
+    const validIds = validGroups.map((g) => g.id);
+    if (validIds.length) {
+      await db.insert(productExtraGroups).values(
+        validIds.map((gid, idx) => ({
+          productId: id,
+          groupId: gid,
+          sortOrder: idx,
+        })),
+      );
+    }
   }
 
   return c.json({ id, slug }, 201);
@@ -902,6 +917,17 @@ adminRoutes.patch('/products/:id', requireAdmin, async (c) => {
   if (!existing) return c.json({ error: 'Producto no encontrado' }, 404);
 
   const { variants, extraGroupIds, ...productFields } = parsed.data;
+  if (productFields.categoryId) {
+    const validCat = await db
+      .select({ id: categories.id })
+      .from(categories)
+      .where(and(eq(categories.id, productFields.categoryId), eq(categories.tenantId, tenantId)))
+      .get();
+    if (!validCat) return c.json({ error: 'Categoría no válida para este negocio' }, 400);
+  }
+  if (productFields.r2Key !== undefined && productFields.r2Key !== null && !productFields.r2Key.startsWith(`${tenantId}/`)) {
+    delete productFields.r2Key;
+  }
   if (Object.keys(productFields).length) {
     await db
       .update(products)
@@ -929,13 +955,21 @@ adminRoutes.patch('/products/:id', requireAdmin, async (c) => {
   if (extraGroupIds !== undefined) {
     await db.delete(productExtraGroups).where(eq(productExtraGroups.productId, id));
     if (extraGroupIds.length) {
-      await db.insert(productExtraGroups).values(
-        extraGroupIds.map((gid, idx) => ({
-          productId: id,
-          groupId: gid,
-          sortOrder: idx,
-        })),
-      );
+      const validGroups = await db
+        .select({ id: extraGroups.id })
+        .from(extraGroups)
+        .where(and(inArray(extraGroups.id, extraGroupIds), eq(extraGroups.tenantId, tenantId)))
+        .all();
+      const validIds = validGroups.map((g) => g.id);
+      if (validIds.length) {
+        await db.insert(productExtraGroups).values(
+          validIds.map((gid, idx) => ({
+            productId: id,
+            groupId: gid,
+            sortOrder: idx,
+          })),
+        );
+      }
     }
   }
 
@@ -954,7 +988,7 @@ adminRoutes.delete('/products/:id', requireAdmin, async (c) => {
     .from(products)
     .where(and(eq(products.id, id), eq(products.tenantId, tenantId)))
     .get();
-  if (existing?.r2Key) {
+  if (existing?.r2Key && existing.r2Key.startsWith(`${tenantId}/`)) {
     c.executionCtx.waitUntil(c.env.MEDIA.delete(existing.r2Key));
   }
 
@@ -1153,12 +1187,20 @@ adminRoutes.post('/upload', requireAdmin, async (c) => {
   }
 
   const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
-  const safeExt = ['jpg', 'jpeg', 'png', 'webp', 'avif', 'gif'].includes(ext) ? ext : 'webp';
+  const extMimeMap: Record<string, string> = {
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    png: 'image/png',
+    webp: 'image/webp',
+    avif: 'image/avif',
+    gif: 'image/gif',
+  };
+  const safeExt = extMimeMap[ext] ? ext : 'webp';
   const key = `${tenantId}/${crypto.randomUUID()}.${safeExt}`;
 
   await c.env.MEDIA.put(key, file.stream(), {
     httpMetadata: {
-      contentType: file.type || 'image/webp',
+      contentType: extMimeMap[safeExt],
       cacheControl: 'public, max-age=31536000, immutable',
     },
   });

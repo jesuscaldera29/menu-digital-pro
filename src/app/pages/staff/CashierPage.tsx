@@ -143,6 +143,8 @@ export function CashierPage() {
       }
       setPayTarget(null);
       load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'No se pudo procesar el cobro');
     } finally {
       setSubmitting(false);
     }

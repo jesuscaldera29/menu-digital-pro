@@ -8,6 +8,8 @@ export interface Env {
   VAPID_SUBJECT?: string;
   SUPERADMIN_EMAIL?: string;
   SUPERADMIN_PASSWORD?: string;
+  FCM_SERVICE_ACCOUNT_JSON?: string;
+  TURNSTILE_SECRET_KEY?: string;
 }
 
 export interface AuthPayload {
@@ -16,6 +18,7 @@ export interface AuthPayload {
   name: string;
   role: 'superadmin' | 'owner' | 'manager' | 'cashier' | 'cook' | 'waiter' | 'driver';
   tenantId: string | null;
+  tokenVersion?: number;
   exp: number;
 }
 

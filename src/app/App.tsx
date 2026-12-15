@@ -5,6 +5,7 @@ import { EpicLoader } from './components/EpicLoader';
 import { apiFetch } from './lib/api';
 import { DownloadAppPage } from './pages/DownloadAppPage';
 import { LandingPage } from './pages/LandingPage';
+import { GraciasPage } from './pages/GraciasPage';
 import { LoginPage } from './pages/LoginPage';
 import { MenuPage } from './pages/MenuPage';
 import { TrackingPage } from './pages/TrackingPage';
@@ -50,6 +51,7 @@ export function App() {
         <Route path="/m/:slug" element={<MenuPage />} />
         <Route path="/pedido/:token" element={<TrackingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/gracias" element={<GraciasPage />} />
         <Route path="/descargar" element={<DownloadAppPage />} />
         <Route path="/app" element={<DownloadAppPage />} />
 

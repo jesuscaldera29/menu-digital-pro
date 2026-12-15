@@ -112,6 +112,7 @@ export function KitchenPage() {
   const voiceConfigRef = useRef<KitchenVoiceConfig>(voiceConfig);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const restartTimerRef = useRef<number | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const lastCommandRef = useRef<{ sig: string; at: number }>({ sig: '', at: 0 });
 
   useEffect(() => {
@@ -190,11 +191,18 @@ export function KitchenPage() {
 
   const setStatus = useCallback(
     async (id: string, status: OrderDTO['status']) => {
-      await apiFetch(`/api/admin/orders/${id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status }),
-      });
-      load();
+      setBusyId(id);
+      try {
+        await apiFetch(`/api/admin/orders/${id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status }),
+        });
+        load();
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : 'No se pudo cambiar el estado');
+      } finally {
+        setBusyId(null);
+      }
     },
     [load],
   );
@@ -600,16 +608,18 @@ export function KitchenPage() {
                   {o.status === 'recibido' && (
                     <button
                       type="button"
+                      disabled={busyId === o.id}
                       onClick={() => setStatus(o.id, 'en_preparacion')}
-                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-xs font-extrabold text-white hover:bg-blue-500"
+                      className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-xs font-extrabold text-white hover:bg-blue-500 disabled:opacity-50"
                     >
                       <Flame className="h-4 w-4" /> Empezar
                     </button>
                   )}
                   <button
                     type="button"
+                    disabled={busyId === o.id}
                     onClick={() => setStatus(o.id, 'en_camino')}
-                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-3 text-xs font-extrabold text-white hover:bg-emerald-500"
+                    className="flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 py-3 text-xs font-extrabold text-white hover:bg-emerald-500 disabled:opacity-50"
                   >
                     <Check className="h-4 w-4" /> Listo
                   </button>

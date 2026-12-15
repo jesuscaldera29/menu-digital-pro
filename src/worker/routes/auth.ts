@@ -1,13 +1,15 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { getDb } from '../db';
 import { tenants, users } from '../db/schema';
 import {
   buildClearSessionCookie,
   buildSessionCookie,
+  extractToken,
   hashPassword,
   signToken,
   verifyPassword,
+  verifyToken,
 } from '../lib/auth';
 import { requireAuth, type AppVariables } from '../middleware/auth';
 import type { AuthPayload, Env } from '../types';
@@ -67,6 +69,7 @@ authRoutes.post('/login', async (c) => {
       name: user.name,
       role,
       tenantId: user.tenantId,
+      tokenVersion: user.tokenVersion ?? 1,
     },
     c.env,
   );
@@ -92,7 +95,19 @@ authRoutes.post('/login', async (c) => {
   });
 });
 
-authRoutes.post('/logout', (c) => {
+authRoutes.post('/logout', async (c) => {
+  const token = extractToken(c);
+  if (token) {
+    const payload = await verifyToken(token, c.env).catch(() => null);
+    if (payload?.sub) {
+      const db = getDb(c.env.DB);
+      await db
+        .update(users)
+        .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
+        .where(eq(users.id, payload.sub))
+        .catch(() => {});
+    }
+  }
   const isSecure = c.req.url.startsWith('https://');
   c.header('Set-Cookie', buildClearSessionCookie(isSecure));
   return c.json({ ok: true });

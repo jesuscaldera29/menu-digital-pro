@@ -44,8 +44,8 @@ self.addEventListener('push', (event) => {
     body: 'Tienes un nuevo pedido en tu Menú Digital.',
     url: '/admin/pedidos',
     tag: 'menu-digital-order',
-    icon: '/icons/icon-192.svg',
-    badge: '/icons/icon-192.svg',
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
     requireInteraction: true,
   };
 
@@ -61,8 +61,8 @@ self.addEventListener('push', (event) => {
     Promise.all([
       self.registration.showNotification(data.title, {
         body: data.body,
-        icon: data.icon || '/icons/icon-192.svg',
-        badge: data.badge || '/icons/icon-192.svg',
+        icon: data.icon || '/icons/icon-192.png',
+        badge: data.badge || '/icons/icon-192.png',
         tag: data.tag || 'menu-digital-order',
         renotify: true,
         requireInteraction: data.requireInteraction ?? true,

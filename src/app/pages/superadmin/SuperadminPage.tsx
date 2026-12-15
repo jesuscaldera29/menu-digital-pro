@@ -34,6 +34,7 @@ interface TenantRow {
   name: string;
   whatsappNumber: string;
   plan: string;
+  planExpiresAt?: string | null;
   isActive: boolean;
   tableCount?: number;
   featuresJson?: string;
@@ -215,6 +216,19 @@ export function SuperadminPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error creando negocio');
     }
+  }
+
+  async function updatePlanExpiry(id: string, currentExpiry?: string | null) {
+    const next = prompt(
+      'Fecha de vencimiento del plan (YYYY-MM-DD, ej. 2027-01-31). Deja vacío para sin fecha:',
+      currentExpiry ? currentExpiry.slice(0, 10) : '',
+    );
+    if (next === null) return;
+    await apiFetch(`/api/superadmin/tenants/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ planExpiresAt: next.trim() || null }),
+    });
+    loadAll();
   }
 
   async function updateDomain(id: string, currentDomain: string | null) {
@@ -926,14 +940,24 @@ export function SuperadminPage() {
                 <div className="mt-3 flex items-center justify-between text-xs text-stone-600">
                   <span>
                     Pedidos: <b>{t.ordersCount}</b> • Ventas: <b>{formatCOP(t.revenueCop)}</b>
+                    {t.planExpiresAt ? ` • Vence: ${t.planExpiresAt.slice(0, 10)}` : ''}
                   </span>
-                  <Link
-                    to={`/${t.slug}`}
-                    target="_blank"
-                    className="inline-flex items-center gap-1 font-bold text-stone-800 hover:text-orange-600"
-                  >
-                    Abrir menú <ExternalLink className="h-3.5 w-3.5" />
-                  </Link>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => updatePlanExpiry(t.id, t.planExpiresAt)}
+                      className="font-bold text-orange-600 hover:underline"
+                    >
+                      Vencimiento
+                    </button>
+                    <Link
+                      to={`/${t.slug}`}
+                      target="_blank"
+                      className="inline-flex items-center gap-1 font-bold text-stone-800 hover:text-orange-600"
+                    >
+                      Abrir menú <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
               </div>
             ))}

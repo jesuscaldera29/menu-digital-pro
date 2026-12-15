@@ -329,6 +329,12 @@ export function TrackingPage() {
                     <span>{formatCOP(order.deliveryFee)}</span>
                   </div>
                 )}
+                {(order.tipAmount ?? 0) > 0 && (
+                  <div className="flex justify-between text-stone-500">
+                    <span>Propina</span>
+                    <span>{formatCOP(order.tipAmount ?? 0)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between pt-1.5 text-base font-black text-stone-900">
                   <span>Total</span>
                   <span>{formatCOP(order.total)} COP</span>

@@ -82,7 +82,10 @@ export async function verifyPassword(password: string, storedHash: string): Prom
 }
 
 function getJwtSecret(env: Env): string {
-  return env.JWT_SECRET || 'dev-insecure-jwt-secret-change-in-production';
+  if (!env.JWT_SECRET || env.JWT_SECRET.trim().length < 16) {
+    throw new Error('JWT_SECRET no está configurado de forma segura en el entorno');
+  }
+  return env.JWT_SECRET;
 }
 
 async function getHmacKey(secret: string): Promise<CryptoKey> {

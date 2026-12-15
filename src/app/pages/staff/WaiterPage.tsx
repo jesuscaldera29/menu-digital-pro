@@ -131,6 +131,8 @@ export function WaiterPage() {
     try {
       await apiFetch(`/api/admin/table-alerts/${id}/attend`, { method: 'PATCH' });
       setAlerts((prev) => prev.filter((a) => a.id !== id));
+    } catch {
+      // ignore transient error; next poll refreshes state
     } finally {
       setBusyId(null);
     }
@@ -144,6 +146,8 @@ export function WaiterPage() {
         body: JSON.stringify({ status: 'entregado' }),
       });
       load();
+    } catch {
+      // ignore transient error; next poll refreshes state
     } finally {
       setBusyId(null);
     }

@@ -1,4 +1,7 @@
+import { eq } from 'drizzle-orm';
 import type { Context, Next } from 'hono';
+import { getDb } from '../db';
+import { users } from '../db/schema';
 import { extractToken, verifyToken } from '../lib/auth';
 import type { AuthPayload, Env } from '../types';
 
@@ -18,6 +21,18 @@ export async function requireAuth(
   if (!payload) {
     return c.json({ error: 'Sesión expirada o inválida' }, 401);
   }
+
+  // Verificar en D1 que el usuario siga activo y el token no haya sido revocado
+  const db = getDb(c.env.DB);
+  const dbUser = await db
+    .select({ isActive: users.isActive, tokenVersion: users.tokenVersion })
+    .from(users)
+    .where(eq(users.id, payload.sub))
+    .get();
+  if (!dbUser || !dbUser.isActive || (payload.tokenVersion ?? 1) !== dbUser.tokenVersion) {
+    return c.json({ error: 'Sesión revocada o usuario desactivado' }, 401);
+  }
+
   c.set('user', payload);
   await next();
 }

@@ -34,7 +34,7 @@ export function DownloadAppPage() {
     appName: 'Menú Digital Pro',
     logoUrl: null,
     apkUrl: null,
-    apkVersion: '1.1.3',
+    apkVersion: '1.1.5',
   });
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [installedOk, setInstalledOk] = useState(false);
@@ -115,7 +115,7 @@ export function DownloadAppPage() {
                   <Smartphone className="h-3.5 w-3.5" /> Android APK
                 </span>
                 <span className="text-xs font-bold text-stone-400">
-                  v{branding.apkVersion || '1.1.3'}
+                  v{branding.apkVersion || '1.1.5'}
                 </span>
               </div>
 
@@ -153,7 +153,7 @@ export function DownloadAppPage() {
                 </a>
               ) : (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
-                  APK pendiente por subir desde Superadmin.
+                  Próximamente disponible para descarga directa.
                 </div>
               )}
               <p className="text-center text-[11px] text-stone-400">

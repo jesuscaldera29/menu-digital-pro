@@ -116,6 +116,15 @@ export function LandingPage() {
       .catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (window.location.hash === '#precio') {
+      const el = document.getElementById('precio');
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth' }), 150);
+      }
+    }
+  }, []);
+
   const cfg = { ...DEFAULT_LANDING, ...(platform.landingConfig || {}) };
   const price = platform.monthlyPriceCop || 99000;
   const cleanWa = (platform.salesWhatsapp || '573000000000').replace(/[^\d]/g, '');
@@ -134,9 +143,9 @@ export function LandingPage() {
     setLeadError(null);
     setModalMode(mode);
     if (mode === 'contact') setPayChoice('whatsapp');
-    else if (cfg.enableWompi) setPayChoice('wompi');
-    else if (cfg.enableTransfer) setPayChoice('transfer');
-    else if (cfg.enableAirtm) setPayChoice('airtm');
+    else if (cfg.enableWompi && wompiLink) setPayChoice('wompi');
+    else if (cfg.enableTransfer && cfg.transferBankInfo) setPayChoice('transfer');
+    else if (cfg.enableAirtm && cfg.airtmInfo) setPayChoice('airtm');
     else setPayChoice('whatsapp');
 
     trackPixelEvent(mode === 'buy' ? 'InitiateCheckout' : 'Lead', {
@@ -159,7 +168,7 @@ export function LandingPage() {
           intent: modalMode,
         }),
       });
-      trackPixelEvent(modalMode === 'buy' ? 'Purchase' : 'Lead', {
+      trackPixelEvent('Lead', {
         value: price,
         currency: 'COP',
         content_name: `${leadForm.businessName} (${payChoice})`,
@@ -927,7 +936,7 @@ export function LandingPage() {
                     ¿Cómo prefieres continuar?
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs">
-                    {cfg.enableWompi && (
+                    {cfg.enableWompi && wompiLink && (
                       <button
                         type="button"
                         onClick={() => setPayChoice('wompi')}
@@ -943,7 +952,7 @@ export function LandingPage() {
                         </span>
                       </button>
                     )}
-                    {cfg.enableTransfer && (
+                    {cfg.enableTransfer && cfg.transferBankInfo && (
                       <button
                         type="button"
                         onClick={() => setPayChoice('transfer')}
@@ -959,7 +968,7 @@ export function LandingPage() {
                         </span>
                       </button>
                     )}
-                    {cfg.enableAirtm && (
+                    {cfg.enableAirtm && cfg.airtmInfo && (
                       <button
                         type="button"
                         onClick={() => setPayChoice('airtm')}

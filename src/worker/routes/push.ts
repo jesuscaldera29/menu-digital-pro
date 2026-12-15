@@ -4,6 +4,7 @@ import { getDb, type Database } from '../db';
 import { pushSubscriptions } from '../db/schema';
 import { extractToken, verifyToken } from '../lib/auth';
 import { resolveTenant } from '../lib/tenant';
+import { sendFcmPush } from '../lib/fcm';
 import { sendWebPush, type PushPayload } from '../lib/webpush';
 import type { Env } from '../types';
 import { pushSubscribeSchema } from '../validators/schemas';
@@ -110,7 +111,9 @@ export async function notifyTenantAdmins(
   tenantId: string,
   payload: PushPayload,
 ) {
-  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return;
+  const hasWebPush = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+  const hasFcm = Boolean(env.FCM_SERVICE_ACCOUNT_JSON);
+  if (!hasWebPush && !hasFcm) return;
 
   const subs = await db
     .select()
@@ -126,7 +129,18 @@ export async function notifyTenantAdmins(
 
   await Promise.allSettled(
     subs.map(async (sub) => {
-      const res = await sendWebPush(sub, payload, env);
+      const res = sub.endpoint.startsWith('fcm:')
+        ? hasFcm
+          ? await sendFcmPush(env, sub.endpoint.slice(4), {
+              title: payload.title,
+              body: payload.body,
+              url: payload.url,
+              icon: payload.icon,
+            })
+          : { ok: false, expired: false }
+        : hasWebPush
+          ? await sendWebPush(sub, payload, env)
+          : { ok: false, expired: false };
       if (res.expired) {
         await db
           .update(pushSubscriptions)
@@ -148,7 +162,9 @@ export async function notifyOrderCustomer(
   orderId: string,
   payload: PushPayload,
 ) {
-  if (!env.VAPID_PUBLIC_KEY || !env.VAPID_PRIVATE_KEY) return;
+  const hasWebPush = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+  const hasFcm = Boolean(env.FCM_SERVICE_ACCOUNT_JSON);
+  if (!hasWebPush && !hasFcm) return;
 
   const subs = await db
     .select()
@@ -164,7 +180,19 @@ export async function notifyOrderCustomer(
 
   await Promise.allSettled(
     subs.map(async (sub) => {
-      const res = await sendWebPush(sub, payload, env);
+      const res = sub.endpoint.startsWith('fcm:')
+        ? hasFcm
+          ? await sendFcmPush(env, sub.endpoint.slice(4), {
+              title: payload.title,
+              body: payload.body,
+              url: payload.url,
+              icon: payload.icon,
+              orderId,
+            })
+          : { ok: false, expired: false }
+        : hasWebPush
+          ? await sendWebPush(sub, payload, env)
+          : { ok: false, expired: false };
       if (res.expired) {
         await db
           .update(pushSubscriptions)

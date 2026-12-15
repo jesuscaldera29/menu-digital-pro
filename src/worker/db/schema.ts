@@ -95,6 +95,7 @@ export const tenants = sqliteTable(
         }),
       ),
     plan: text('plan').notNull().default('pro'),
+    planExpiresAt: text('plan_expires_at'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at')
       .notNull()
@@ -115,6 +116,7 @@ export const users = sqliteTable(
     passwordHash: text('password_hash').notNull(),
     name: text('name').notNull(),
     role: text('role').notNull().default('owner'), // 'superadmin' | 'owner' | 'manager'
+    tokenVersion: integer('token_version').notNull().default(1),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     createdAt: text('created_at')
       .notNull()
@@ -368,4 +370,22 @@ export const tableAlerts = sqliteTable(
     attendedAt: text('attended_at'),
   },
   (table) => [index('idx_table_alerts_tenant_status').on(table.tenantId, table.status)],
+);
+
+export const leads = sqliteTable(
+  'leads',
+  {
+    id: text('id').primaryKey(),
+    businessName: text('business_name').notNull(),
+    contactName: text('contact_name').default(''),
+    phone: text('phone').notNull(),
+    email: text('email').default(''),
+    city: text('city').default(''),
+    intent: text('intent').notNull().default('contact'),
+    status: text('status').notNull().default('nuevo'),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_leads_created').on(table.createdAt)],
 );

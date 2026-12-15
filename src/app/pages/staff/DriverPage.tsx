@@ -11,10 +11,13 @@ export function DriverPage() {
   const navigate = useNavigate();
   const [orders, setOrders] = useState<OrderDTO[]>([]);
   const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const load = useCallback(() => {
     apiFetch<{ orders: OrderDTO[] }>('/api/admin/orders')
       .then((res) => {
+        setActionError(null);
         setOrders(
           res.orders.filter(
             (o) =>
@@ -23,7 +26,14 @@ export function DriverPage() {
           ),
         );
       })
-      .catch(() => navigate('/login'))
+      .catch((err) => {
+        const msg = err instanceof Error ? err.message : '';
+        if (msg.includes('No autenticado') || msg.includes('401') || msg.includes('403') || msg.toLowerCase().includes('token')) {
+          navigate('/login');
+          return;
+        }
+        setActionError('Error de conexión al actualizar domicilios.');
+      })
       .finally(() => setLoading(false));
   }, [navigate]);
 
@@ -34,30 +44,46 @@ export function DriverPage() {
   }, [load]);
 
   async function takeOrder(id: string) {
-    await apiFetch(`/api/admin/orders/${id}/status`, {
-      method: 'PATCH',
-      body: JSON.stringify({ status: 'en_camino' }),
-    });
-    load();
+    setBusyId(id);
+    setActionError(null);
+    try {
+      await apiFetch(`/api/admin/orders/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'en_camino' }),
+      });
+      load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'No se pudo actualizar el pedido');
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function deliverAndCollect(o: OrderDTO) {
-    if (o.paymentStatus !== 'paid') {
-      await apiFetch(`/api/admin/orders/${o.id}/pay`, {
-        method: 'POST',
-        body: JSON.stringify({
-          paymentMethod: o.paymentMethod,
-          paidAmount: o.total,
-          markDelivered: true,
-        }),
-      });
-    } else {
-      await apiFetch(`/api/admin/orders/${o.id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ status: 'entregado' }),
-      });
+    setBusyId(o.id);
+    setActionError(null);
+    try {
+      if (o.paymentStatus !== 'paid') {
+        await apiFetch(`/api/admin/orders/${o.id}/pay`, {
+          method: 'POST',
+          body: JSON.stringify({
+            paymentMethod: o.paymentMethod,
+            paidAmount: o.total,
+            markDelivered: true,
+          }),
+        });
+      } else {
+        await apiFetch(`/api/admin/orders/${o.id}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ status: 'entregado' }),
+        });
+      }
+      load();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'No se pudo registrar la entrega');
+    } finally {
+      setBusyId(null);
     }
-    load();
   }
 
   async function logout() {
@@ -96,6 +122,11 @@ export function DriverPage() {
 
       <main className="mx-auto max-w-3xl space-y-3">
         <PushAutoPrompt />
+        {actionError && (
+          <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+            {actionError}
+          </div>
+        )}
         {loading ? (
           <p className="p-8 text-center text-sm text-stone-500">Cargando domicilios...</p>
         ) : orders.length === 0 ? (
@@ -165,16 +196,18 @@ export function DriverPage() {
                   {o.status !== 'en_camino' && (
                     <button
                       type="button"
+                      disabled={busyId === o.id}
                       onClick={() => takeOrder(o.id)}
-                      className="flex-1 rounded-xl bg-purple-600 py-2 text-xs font-bold text-white"
+                      className="flex-1 rounded-xl bg-purple-600 py-2 text-xs font-bold text-white disabled:opacity-50"
                     >
                       Salir en camino
                     </button>
                   )}
                   <button
                     type="button"
+                    disabled={busyId === o.id}
                     onClick={() => deliverAndCollect(o)}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white"
+                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 py-2 text-xs font-bold text-white disabled:opacity-50"
                   >
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     {o.paymentStatus === 'paid' ? 'Entregado' : 'Cobrar y Entregar'}

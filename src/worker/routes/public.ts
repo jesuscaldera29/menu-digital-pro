@@ -6,6 +6,7 @@ import {
   coupons,
   extraGroups,
   extras,
+  leads,
   orderItems,
   orders,
   productExtraGroups,
@@ -289,9 +290,37 @@ publicRoutes.post('/orders', async (c) => {
 
   const allExtraIds = Array.from(new Set(parsed.data.items.flatMap((i) => i.extraIds)));
   const dbExtras = allExtraIds.length
-    ? await db.select().from(extras).where(inArray(extras.id, allExtraIds)).all()
+    ? await db
+        .select({
+          id: extras.id,
+          name: extras.name,
+          price: extras.price,
+          isAvailable: extras.isAvailable,
+          groupId: extras.groupId,
+          tenantId: extraGroups.tenantId,
+        })
+        .from(extras)
+        .innerJoin(extraGroups, eq(extras.groupId, extraGroups.id))
+        .where(and(inArray(extras.id, allExtraIds), eq(extraGroups.tenantId, tenant.id)))
+        .all()
     : [];
   const extraMap = new Map(dbExtras.map((e) => [e.id, e]));
+
+  const prodIds = dbProducts.map((p) => p.id);
+  const linkedExtraGroups = prodIds.length
+    ? await db
+        .select()
+        .from(productExtraGroups)
+        .where(inArray(productExtraGroups.productId, prodIds))
+        .all()
+    : [];
+  const allowedGroupsByProd = new Map<string, Set<string>>();
+  for (const link of linkedExtraGroups) {
+    if (!allowedGroupsByProd.has(link.productId)) {
+      allowedGroupsByProd.set(link.productId, new Set());
+    }
+    allowedGroupsByProd.get(link.productId)!.add(link.groupId);
+  }
 
   let subtotal = 0;
   const preparedItems: Array<{
@@ -325,9 +354,10 @@ publicRoutes.post('/orders', async (c) => {
 
     const selectedExtras: Array<{ id: string; name: string; price: number }> = [];
     let extrasTotal = 0;
+    const allowedGroups = allowedGroupsByProd.get(product.id);
     for (const exId of item.extraIds) {
       const ex = extraMap.get(exId);
-      if (ex && ex.isAvailable) {
+      if (ex && ex.isAvailable && allowedGroups?.has(ex.groupId)) {
         selectedExtras.push({ id: ex.id, name: ex.name, price: ex.price });
         extrasTotal += ex.price;
       }
@@ -398,7 +428,7 @@ publicRoutes.post('/orders', async (c) => {
   const orderId = crypto.randomUUID();
   const shortNum = Math.floor(1000 + (crypto.getRandomValues(new Uint16Array(1))[0] % 9000));
   const orderNumber = `ORD-${shortNum}`;
-  const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 12);
+  const trackingToken = crypto.randomUUID().replace(/-/g, '').slice(0, 24);
 
   const staffToken = extractToken(c);
   const staffUser = staffToken ? await verifyToken(staffToken, c.env) : null;
@@ -492,9 +522,33 @@ publicRoutes.get('/orders/:token', async (c) => {
 
   return c.json({
     order: {
-      ...order,
+      id: order.id,
+      orderNumber: order.orderNumber,
+      trackingToken: order.trackingToken,
+      customerName: order.customerName,
+      customerPhone: order.customerPhone ? `***${order.customerPhone.slice(-4)}` : '',
+      deliveryType: order.deliveryType,
+      tableNumber: order.tableNumber,
+      deliveryAddress: order.deliveryAddress,
+      deliveryNotes: order.deliveryNotes,
+      paymentMethod: order.paymentMethod,
+      paymentStatus: order.paymentStatus,
+      subtotal: order.subtotal,
+      deliveryFee: order.deliveryFee,
+      discountAmount: order.discountAmount,
+      tipAmount: order.tipAmount,
+      couponCode: order.couponCode,
+      total: order.total,
+      status: order.status,
+      createdAt: order.createdAt,
       items: items.map((i) => ({
-        ...i,
+        id: i.id,
+        productName: i.productName,
+        variantName: i.variantName,
+        unitPrice: i.unitPrice,
+        quantity: i.quantity,
+        itemNotes: i.itemNotes,
+        lineTotal: i.lineTotal,
         extras: safeParseJson<Array<{ id: string; name: string; price: number }>>(i.extrasJson, []),
       })),
     },
@@ -649,8 +703,10 @@ publicRoutes.post('/leads', async (c) => {
     return c.json({ error: 'Ingresa el nombre de tu negocio y tu WhatsApp' }, 400);
   }
 
-  const lead = {
-    id: crypto.randomUUID(),
+  const db = getDb(c.env.DB);
+  const id = crypto.randomUUID();
+  await db.insert(leads).values({
+    id,
     businessName: body.businessName.trim().slice(0, 120),
     contactName: (body.contactName || '').trim().slice(0, 100),
     phone: body.phone.trim().slice(0, 30),
@@ -658,24 +714,7 @@ publicRoutes.post('/leads', async (c) => {
     city: (body.city || '').trim().slice(0, 80),
     intent: body.intent === 'buy' ? 'buy' : 'contact',
     status: 'nuevo',
-    createdAt: new Date().toISOString(),
-  };
-
-  let existing: Array<typeof lead> = [];
-  try {
-    const obj = await c.env.MEDIA.get('platform/leads.json');
-    if (obj) {
-      const parsed = await obj.json();
-      if (Array.isArray(parsed)) existing = parsed as Array<typeof lead>;
-    }
-  } catch {
-    // ignore
-  }
-
-  const nextLeads = [lead, ...existing].slice(0, 500);
-  await c.env.MEDIA.put('platform/leads.json', JSON.stringify(nextLeads), {
-    httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },
   });
 
-  return c.json({ ok: true, id: lead.id }, 201);
+  return c.json({ ok: true, id }, 201);
 });

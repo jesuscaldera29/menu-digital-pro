@@ -133,12 +133,20 @@ const slugSchema = z
   .regex(/^[a-z0-9-]+$/, 'Solo minúsculas, números y guiones')
   .refine((val) => !RESERVED_SLUGS.includes(val.toLowerCase()), 'Ese enlace está reservado por el sistema');
 
+const safeAssetUrl = z
+  .string()
+  .max(500)
+  .refine(
+    (v) => v === '' || v.startsWith('/media/') || v.startsWith('https://') || v.startsWith('http://'),
+    'URL de imagen inválida',
+  );
+
 export const tenantSettingsSchema = z.object({
   name: z.string().min(2).max(120),
   slug: slugSchema.optional(),
   tagline: z.string().max(200).optional().default(''),
-  logoUrl: z.string().optional().default(''),
-  bannerUrl: z.string().optional().default(''),
+  logoUrl: safeAssetUrl.optional().default(''),
+  bannerUrl: safeAssetUrl.optional().default(''),
   whatsappNumber: z.string().max(30).optional().default(''),
   deliveryFee: z.number().int().min(0).optional().default(0),
   freeDeliveryFrom: z.number().int().min(0).nullable().optional(),
@@ -158,6 +166,7 @@ export const superadminTenantSchema = z.object({
   plan: z.enum(['free', 'pro', 'enterprise']).optional().default('pro'),
   isActive: z.boolean().optional().default(true),
   tableCount: z.number().int().min(1).max(200).optional().default(10),
+  planExpiresAt: z.string().max(40).nullable().optional(),
   featuresJson: z.string().optional(),
   ownerName: z.string().min(2).max(80).optional(),
   ownerEmail: z.string().email().optional(),
@@ -167,7 +176,7 @@ export const superadminTenantSchema = z.object({
 export const staffSchema = z.object({
   name: z.string().min(2).max(100),
   email: z.string().email(),
-  password: z.string().min(4).optional(),
+  password: z.string().min(6).optional(),
   role: z.enum(['manager', 'cashier', 'cook', 'waiter', 'driver']),
   isActive: z.boolean().optional().default(true),
 });
@@ -183,7 +192,10 @@ export const pushSubscribeSchema = z.object({
   role: z.enum(['admin', 'customer']).default('customer'),
   orderId: z.string().optional(),
   subscription: z.object({
-    endpoint: z.string().url(),
+    endpoint: z.string().refine(
+      (v) => v.startsWith('fcm:') ? v.length >= 15 : /^https?:\/\/.+/.test(v),
+      'Endpoint de suscripción inválido',
+    ),
     keys: z.object({
       p256dh: z.string().min(1),
       auth: z.string().min(1),

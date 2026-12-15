@@ -60,6 +60,30 @@ export async function initNativePushIfAvailable(): Promise<boolean> {
     }
 
     if (perm.receive !== 'granted') return false;
+
+    PushNotifications.addListener('registration', async (token) => {
+      try {
+        const endpoint = `fcm:${token.value}`;
+        localStorage.setItem('mdp_fcm_endpoint', endpoint);
+        const authToken = localStorage.getItem('mdp_token');
+        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+        if (authToken) headers.Authorization = `Bearer ${authToken}`;
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            role: authToken ? 'admin' : 'customer',
+            subscription: {
+              endpoint,
+              keys: { p256dh: 'fcm', auth: 'fcm' },
+            },
+          }),
+        });
+      } catch {
+        // ignore network errors during background registration
+      }
+    });
+
     await PushNotifications.register();
 
     PushNotifications.addListener('pushNotificationReceived', () => {
