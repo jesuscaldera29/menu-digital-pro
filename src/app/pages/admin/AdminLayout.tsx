@@ -122,10 +122,10 @@ export function AdminLayout() {
             <Link
               to="/descargar"
               title="Descargar App Android / iOS"
-              className="inline-flex items-center gap-1 rounded-xl bg-stone-100 px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-200"
+              className="hidden items-center gap-1 rounded-xl bg-stone-100 px-2.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-200 sm:inline-flex"
             >
               <Smartphone className="h-3.5 w-3.5 text-orange-600" />
-              <span className="hidden sm:inline">App</span>
+              <span>App</span>
             </Link>
 
             {user?.role === 'superadmin' && (
