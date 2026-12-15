@@ -105,6 +105,66 @@ pushRoutes.post('/unsubscribe', async (c) => {
   return c.json({ ok: true });
 });
 
+export async function dispatchPushList(
+  db: Database,
+  env: Env,
+  subs: Array<typeof pushSubscriptions.$inferSelect>,
+  buildPayload: (sub: typeof pushSubscriptions.$inferSelect) => PushPayload,
+): Promise<{ sent: number; failed: number; errors: string[] }> {
+  const hasWebPush = Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY);
+  const hasFcm = Boolean(env.FCM_SERVICE_ACCOUNT_JSON);
+  let sent = 0;
+  let failed = 0;
+  const errors: string[] = [];
+
+  if (!hasWebPush && !hasFcm) {
+    return { sent: 0, failed: subs.length, errors: ['Push no configurado'] };
+  }
+
+  await Promise.allSettled(
+    subs.map(async (sub) => {
+      const payload = buildPayload(sub);
+      try {
+        const res = sub.endpoint.startsWith('fcm:')
+          ? hasFcm
+            ? await sendFcmPush(env, sub.endpoint.slice(4), {
+                title: payload.title,
+                body: payload.body,
+                url: payload.url,
+                icon: payload.icon,
+                orderId: sub.orderId || undefined,
+              })
+            : { ok: false, status: 503, expired: false, errorText: 'FCM no configurado' }
+          : hasWebPush
+            ? await sendWebPush(sub, payload, env)
+            : { ok: false, status: 503, expired: false, errorText: 'WebPush no configurado' };
+
+        if (res.ok) {
+          sent += 1;
+          await db
+            .update(pushSubscriptions)
+            .set({ lastUsedAt: new Date().toISOString() })
+            .where(eq(pushSubscriptions.id, sub.id));
+        } else {
+          failed += 1;
+          errors.push(`HTTP ${res.status}`);
+          if (res.expired) {
+            await db
+              .update(pushSubscriptions)
+              .set({ isActive: false })
+              .where(eq(pushSubscriptions.id, sub.id));
+          }
+        }
+      } catch (err) {
+        failed += 1;
+        errors.push(err instanceof Error ? err.message : 'Error');
+      }
+    }),
+  );
+
+  return { sent, failed, errors };
+}
+
 export async function notifyTenantAdmins(
   db: Database,
   env: Env,

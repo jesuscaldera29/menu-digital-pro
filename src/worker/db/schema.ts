@@ -405,3 +405,28 @@ export const qrCardSettings = sqliteTable('qr_card_settings', {
     .notNull()
     .default(sql`(datetime('now'))`),
 });
+
+export const scheduledNotifications = sqliteTable(
+  'scheduled_notifications',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    target: text('target').notNull().default('all'),
+    subscriptionId: text('subscription_id'),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    url: text('url').default(''),
+    sendAt: text('send_at').notNull(),
+    repeat: text('repeat').notNull().default('once'), // 'once' | 'daily' | 'weekly'
+    status: text('status').notNull().default('pending'), // 'pending' | 'sent' | 'cancelled' | 'failed'
+    sentCount: integer('sent_count').notNull().default(0),
+    lastError: text('last_error').default(''),
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    sentAt: text('sent_at'),
+  },
+  (table) => [index('idx_sched_notif_status_time').on(table.status, table.sendAt)],
+);

@@ -10,6 +10,9 @@ export interface Env {
   SUPERADMIN_PASSWORD?: string;
   FCM_SERVICE_ACCOUNT_JSON?: string;
   TURNSTILE_SECRET_KEY?: string;
+  AI?: {
+    run: (model: string, input: unknown) => Promise<unknown>;
+  };
 }
 
 export interface AuthPayload {

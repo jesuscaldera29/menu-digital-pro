@@ -1,14 +1,14 @@
-import { eq } from 'drizzle-orm';
+import { and, eq, lte } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { RESERVED_SLUGS } from './validators/schemas';
 import { logger } from 'hono/logger';
 import { getDb } from './db';
-import { tenants } from './db/schema';
+import { scheduledNotifications, tenants } from './db/schema';
 import { resolveTenant } from './lib/tenant';
-import { adminRoutes } from './routes/admin';
+import { adminRoutes, resolveTargetSubscriptions } from './routes/admin';
 import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
-import { pushRoutes } from './routes/push';
+import { dispatchPushList, pushRoutes } from './routes/push';
 import { superadminRoutes } from './routes/superadmin';
 import type { Env } from './types';
 
@@ -155,4 +155,85 @@ app.all('*', async (c) => {
   return c.notFound();
 });
 
-export default app;
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: unknown, env: Env, ctx: ExecutionContext) {
+    ctx.waitUntil(
+      (async () => {
+        const db = getDb(env.DB);
+        const now = new Date().toISOString();
+        const due = await db
+          .select()
+          .from(scheduledNotifications)
+          .where(
+            and(
+              eq(scheduledNotifications.status, 'pending'),
+              lte(scheduledNotifications.sendAt, now),
+            ),
+          )
+          .all();
+
+        for (const item of due) {
+          try {
+            const tenant = await db
+              .select()
+              .from(tenants)
+              .where(eq(tenants.id, item.tenantId))
+              .get();
+            const subs = await resolveTargetSubscriptions(
+              db,
+              item.tenantId,
+              item.target,
+              item.subscriptionId,
+            );
+            const res = await dispatchPushList(db, env, subs, (sub) => ({
+              title: item.title,
+              body: item.body,
+              url:
+                item.url?.trim() ||
+                (sub.role === 'admin' ? '/admin/pedidos' : `/${tenant?.slug || 'demo'}`),
+              tag: `sched-${item.id}`,
+              icon: tenant?.logoUrl || '/icons/icon-192.png',
+              badge: '/icons/icon-192.png',
+              requireInteraction: true,
+            }));
+
+            if (item.repeat === 'daily' || item.repeat === 'weekly') {
+              const stepDays = item.repeat === 'weekly' ? 7 : 1;
+              const nextDate = new Date(
+                Math.max(Date.now(), new Date(item.sendAt).getTime()) + stepDays * 86400_000,
+              ).toISOString();
+              await db
+                .update(scheduledNotifications)
+                .set({
+                  sendAt: nextDate,
+                  sentCount: item.sentCount + res.sent,
+                  sentAt: now,
+                  lastError: res.errors[0] || '',
+                })
+                .where(eq(scheduledNotifications.id, item.id));
+            } else {
+              await db
+                .update(scheduledNotifications)
+                .set({
+                  status: 'sent',
+                  sentCount: res.sent,
+                  sentAt: now,
+                  lastError: res.errors[0] || '',
+                })
+                .where(eq(scheduledNotifications.id, item.id));
+            }
+          } catch (err) {
+            await db
+              .update(scheduledNotifications)
+              .set({
+                status: 'failed',
+                lastError: err instanceof Error ? err.message : 'Error',
+              })
+              .where(eq(scheduledNotifications.id, item.id));
+          }
+        }
+      })(),
+    );
+  },
+};

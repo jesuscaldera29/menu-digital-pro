@@ -258,3 +258,18 @@ export const qrCardSettingsSchema = z.object({
     .optional()
     .default({}),
 });
+
+export const aiPushGenerateSchema = z.object({
+  topic: z.string().min(2).max(220),
+  tone: z.enum(['promo', 'new', 'friendly', 'staff']).optional().default('promo'),
+});
+
+export const scheduledPushSchema = z.object({
+  title: z.string().min(1).max(100),
+  body: z.string().min(1).max(260),
+  target: z.enum(['all', 'admin', 'customer', 'individual', 'recent_customers']).default('all'),
+  subscriptionId: z.string().optional(),
+  url: z.string().max(240).optional().default(''),
+  sendAt: z.string().min(10).max(40),
+  repeat: z.enum(['once', 'daily', 'weekly']).optional().default('once'),
+});

@@ -13,6 +13,7 @@ import {
   productVariants,
   pushSubscriptions,
   qrCardSettings,
+  scheduledNotifications,
   tableAlerts,
   tenants,
   users,
@@ -29,17 +30,19 @@ import {
 } from '../middleware/auth';
 import type { Env } from '../types';
 import {
+  aiPushGenerateSchema,
   categorySchema,
   couponSchema,
   extraGroupSchema,
   payOrderSchema,
   productSchema,
   qrCardSettingsSchema,
+  scheduledPushSchema,
   staffSchema,
   tenantSettingsSchema,
   updateOrderStatusSchema,
 } from '../validators/schemas';
-import { notifyOrderCustomer } from './push';
+import { dispatchPushList, notifyOrderCustomer } from './push';
 
 export const adminRoutes = new Hono<{ Bindings: Env; Variables: AppVariables }>();
 
@@ -1288,7 +1291,60 @@ adminRoutes.post('/upload', requireAdmin, async (c) => {
   return c.json({ key, url: `/media/${key}` }, 201);
 });
 
-// --- NOTIFICACIONES PUSH MANUALES ---
+export async function resolveTargetSubscriptions(
+  db: ReturnType<typeof getDb>,
+  tenantId: string,
+  target: string,
+  subscriptionId?: string | null,
+) {
+  const subs = await db
+    .select()
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.tenantId, tenantId), eq(pushSubscriptions.isActive, true)))
+    .all();
+
+  if (target === 'individual' && subscriptionId) {
+    return subs.filter((s) => s.id === subscriptionId);
+  }
+  if (target === 'recent_customers') {
+    const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+    return subs.filter((s) => s.role === 'customer' && s.createdAt >= sevenDaysAgo);
+  }
+  if (target === 'all') return subs;
+  return subs.filter((s) => s.role === target);
+}
+
+function buildFallbackAiIdeas(topic: string, tone: string, businessName: string) {
+  const t = topic.trim();
+  if (tone === 'staff') {
+    return [
+      { title: `📢 Aviso importante • ${businessName}`, body: `${t} 🙏 Por favor revisar de inmediato.` },
+      { title: '👨‍🍳 Atención equipo en turno', body: `Recordatorio rápido: ${t} ⚡` },
+      { title: '🔔 Comunicado interno', body: `${t} ✅ Gracias por su apoyo.` },
+    ];
+  }
+  if (tone === 'new') {
+    return [
+      { title: `✨ ¡Nuevo en ${businessName}! 😋`, body: `${t} 🔥 Pídelo hoy directo desde nuestro menú.` },
+      { title: '🍽️ Recién salido para ti 🤤', body: `Ya probaste esto? ${t} 📲 Ordena en segundos.` },
+      { title: `🌟 Novedad imperdible 😍`, body: `${t} 💥 Haz tu pedido ahora antes de que se agote.` },
+    ];
+  }
+  if (tone === 'friendly') {
+    return [
+      { title: `👋 ¡Hola! Te extrañamos en ${businessName} 💛`, body: `${t} 😊 Pide fácil desde tu celular.` },
+      { title: '🙌 ¿Antojo hoy? 😋', body: `${t} 🛵 Te lo llevamos o lo recoges sin hacer filas.` },
+      { title: `💬 Un saludo de ${businessName} ✨`, body: `${t} ❤️ Mira el menú cuando quieras.` },
+    ];
+  }
+  return [
+    { title: `🔥 ¡Promo hoy en ${businessName}! 💥`, body: `${t} ⏰ ¡Aprovecha antes de que termine!` },
+    { title: '🍔 ¡No te lo pierdas hoy! ⚡', body: `${t} 📲 Pide directo en línea y disfruta.` },
+    { title: `🎁 Oferta especial para ti 😍`, body: `${t} 🚀 Entra al menú y haz tu pedido ya.` },
+  ];
+}
+
+// --- NOTIFICACIONES PUSH MANUALES, INDIVIDUALES, PROGRAMADAS E IA ---
 adminRoutes.get('/push/stats', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
@@ -1297,13 +1353,98 @@ adminRoutes.get('/push/stats', requireAdmin, async (c) => {
     .select()
     .from(pushSubscriptions)
     .where(and(eq(pushSubscriptions.tenantId, tenantId), eq(pushSubscriptions.isActive, true)))
+    .orderBy(desc(pushSubscriptions.createdAt))
     .all();
+
+  const orderIds = subs.map((s) => s.orderId).filter((id): id is string => Boolean(id));
+  const relatedOrders = orderIds.length
+    ? await db
+        .select({ id: orders.id, customerName: orders.customerName, orderNumber: orders.orderNumber })
+        .from(orders)
+        .where(inArray(orders.id, orderIds))
+        .all()
+    : [];
+  const orderMap = new Map(relatedOrders.map((o) => [o.id, o]));
+
+  const devices = subs.map((s) => {
+    const ord = s.orderId ? orderMap.get(s.orderId) : null;
+    const channel = s.endpoint.startsWith('fcm:') ? 'App Android' : 'Web/PWA';
+    const label = ord
+      ? `Cliente: ${ord.customerName} (${ord.orderNumber}) • ${channel}`
+      : s.role === 'admin'
+        ? `Personal / Admin • ${channel}`
+        : `Cliente suscrito • ${channel}`;
+    return {
+      id: s.id,
+      role: s.role,
+      channel,
+      label,
+      createdAt: s.createdAt,
+      lastUsedAt: s.lastUsedAt,
+    };
+  });
 
   return c.json({
     adminCount: subs.filter((s) => s.role === 'admin').length,
     customerCount: subs.filter((s) => s.role === 'customer').length,
     totalCount: subs.length,
+    devices,
   });
+});
+
+adminRoutes.post('/push/ai-generate', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = aiPushGenerateSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Escribe una idea breve para generar los textos' }, 400);
+  }
+
+  const db = getDb(c.env.DB);
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  const businessName = tenant?.name || 'Nuestro Restaurante';
+  const fallback = buildFallbackAiIdeas(parsed.data.topic, parsed.data.tone, businessName);
+
+  if (!c.env.AI) {
+    return c.json({ suggestions: fallback, source: 'templates' });
+  }
+
+  try {
+    const prompt = `Eres un experto en marketing gastronómico en Colombia para "${businessName}".
+Genera exactamente 3 opciones de notificación push en español con emojis llamativos (máximo 55 caracteres el título y 120 caracteres el mensaje).
+Tema: "${parsed.data.topic}"
+Tono: "${parsed.data.tone}"
+Responde ÚNICAMENTE con un JSON válido con este formato exacto sin texto adicional:
+{"suggestions":[{"title":"...","body":"..."},{"title":"...","body":"..."},{"title":"...","body":"..."}]}`;
+
+    const aiRes = (await c.env.AI.run('@cf/meta/llama-3.1-8b-instruct', {
+      messages: [
+        { role: 'system', content: 'Responde solo JSON válido.' },
+        { role: 'user', content: prompt },
+      ],
+      max_tokens: 400,
+    })) as { response?: string };
+
+    const rawText = String(aiRes?.response || '');
+    const match = rawText.match(/\{[\s\S]*\}/);
+    if (match) {
+      const parsedJson = JSON.parse(match[0]) as {
+        suggestions?: Array<{ title?: string; body?: string }>;
+      };
+      const clean = (parsedJson.suggestions || [])
+        .filter((s) => s.title && s.body)
+        .slice(0, 3)
+        .map((s) => ({ title: String(s.title).trim(), body: String(s.body).trim() }));
+      if (clean.length > 0) {
+        return c.json({ suggestions: clean, source: 'ai' });
+      }
+    }
+  } catch {
+    // fallback cleanly
+  }
+
+  return c.json({ suggestions: fallback, source: 'templates' });
 });
 
 adminRoutes.post('/push/send', requireAdmin, async (c) => {
@@ -1312,7 +1453,8 @@ adminRoutes.post('/push/send', requireAdmin, async (c) => {
   const body = (await c.req.json().catch(() => null)) as {
     title?: string;
     body?: string;
-    target?: 'admin' | 'customer' | 'all';
+    target?: 'admin' | 'customer' | 'all' | 'individual' | 'recent_customers';
+    subscriptionId?: string;
     url?: string;
   } | null;
 
@@ -1322,59 +1464,75 @@ adminRoutes.post('/push/send', requireAdmin, async (c) => {
 
   const db = getDb(c.env.DB);
   const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
-  const target = body.target || 'admin';
+  const target = body.target || 'all';
+  const filtered = await resolveTargetSubscriptions(db, tenantId, target, body.subscriptionId);
 
-  const subs = await db
+  const res = await dispatchPushList(db, c.env, filtered, (sub) => ({
+    title: body.title!.trim(),
+    body: body.body!.trim(),
+    url: body.url?.trim() || (sub.role === 'admin' ? '/admin/pedidos' : `/${tenant?.slug || 'demo'}`),
+    tag: `manual-${Date.now()}`,
+    icon: tenant?.logoUrl || '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    requireInteraction: true,
+  }));
+
+  return c.json({ ok: true, targeted: filtered.length, ...res });
+});
+
+adminRoutes.get('/push/scheduled', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const db = getDb(c.env.DB);
+  const list = await db
     .select()
-    .from(pushSubscriptions)
-    .where(and(eq(pushSubscriptions.tenantId, tenantId), eq(pushSubscriptions.isActive, true)))
+    .from(scheduledNotifications)
+    .where(eq(scheduledNotifications.tenantId, tenantId))
+    .orderBy(desc(scheduledNotifications.createdAt))
+    .limit(30)
     .all();
+  return c.json({ scheduled: list });
+});
 
-  const filtered = subs.filter((s) => (target === 'all' ? true : s.role === target));
-  let sent = 0;
-  let failed = 0;
-  const errors: string[] = [];
+adminRoutes.post('/push/scheduled', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const body = await c.req.json().catch(() => null);
+  const parsed = scheduledPushSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Datos de programación inválidos' }, 400);
+  }
 
-  await Promise.all(
-    filtered.map(async (sub) => {
-      try {
-        const res = await sendWebPush(
-          sub,
-          {
-            title: body.title!.trim(),
-            body: body.body!.trim(),
-            url: body.url?.trim() || (sub.role === 'admin' ? '/admin/pedidos' : `/${tenant?.slug || 'demo'}`),
-            tag: `manual-${Date.now()}`,
-            icon: tenant?.logoUrl || '/icons/icon-192.svg',
-            badge: '/icons/icon-192.svg',
-            requireInteraction: true,
-          },
-          c.env,
-        );
-        if (res.ok) {
-          sent += 1;
-          await db
-            .update(pushSubscriptions)
-            .set({ lastUsedAt: new Date().toISOString() })
-            .where(eq(pushSubscriptions.id, sub.id));
-        } else {
-          failed += 1;
-          errors.push(`HTTP ${res.status}: ${res.errorText || 'error'}`);
-          if (res.expired) {
-            await db
-              .update(pushSubscriptions)
-              .set({ isActive: false })
-              .where(eq(pushSubscriptions.id, sub.id));
-          }
-        }
-      } catch (err) {
-        failed += 1;
-        errors.push(err instanceof Error ? err.message : 'Error');
-      }
-    }),
-  );
+  const db = getDb(c.env.DB);
+  const id = crypto.randomUUID();
+  await db.insert(scheduledNotifications).values({
+    id,
+    tenantId,
+    target: parsed.data.target,
+    subscriptionId: parsed.data.subscriptionId || null,
+    title: parsed.data.title.trim(),
+    body: parsed.data.body.trim(),
+    url: parsed.data.url.trim(),
+    sendAt: parsed.data.sendAt,
+    repeat: parsed.data.repeat,
+    status: 'pending',
+  });
 
-  return c.json({ ok: true, targeted: filtered.length, sent, failed, errors });
+  return c.json({ ok: true, id }, 201);
+});
+
+adminRoutes.delete('/push/scheduled/:id', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+  const id = c.req.param('id');
+  if (!id) return c.json({ error: 'ID requerido' }, 400);
+
+  const db = getDb(c.env.DB);
+  await db
+    .update(scheduledNotifications)
+    .set({ status: 'cancelled' })
+    .where(and(eq(scheduledNotifications.id, id), eq(scheduledNotifications.tenantId, tenantId)));
+  return c.json({ ok: true });
 });
 
 adminRoutes.get('/qr-card', async (c) => {

@@ -25,6 +25,12 @@ migrations_dir = "drizzle"
 binding = "MEDIA"
 bucket_name = "menu-digital-pro-media"
 
+[ai]
+binding = "AI"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
 # Secretos recomendados en producción (`npx wrangler secret put <NOMBRE>`):
 # - JWT_SECRET
 # - VAPID_PUBLIC_KEY
