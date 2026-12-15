@@ -27,6 +27,16 @@ import {
 } from '../../lib/voiceKitchen';
 import type { OrderDTO } from '../../types';
 
+declare global {
+  interface Window {
+    AndroidVoice?: {
+      isAvailable: () => boolean;
+      startListening: () => void;
+      stopListening: () => void;
+    };
+  }
+}
+
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
 }
@@ -297,6 +307,11 @@ export function KitchenPage() {
       restartTimerRef.current = null;
     }
     try {
+      window.AndroidVoice?.stopListening();
+    } catch {
+      // ignore
+    }
+    try {
       recognitionRef.current?.stop();
     } catch {
       // ignore
@@ -304,7 +319,33 @@ export function KitchenPage() {
     recognitionRef.current = null;
   }, []);
 
+  useEffect(() => {
+    const handler = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ type?: string; text?: string; code?: string; message?: string }>).detail;
+      if (!detail || !voiceActiveRef.current) return;
+      if (detail.type === 'partial' && detail.text) {
+        setLiveTranscript(detail.text.trim());
+      } else if (detail.type === 'result' && detail.text) {
+        setLiveTranscript(detail.text.trim());
+        const parsed = parseKitchenVoiceCommand(detail.text, voiceConfigRef.current);
+        if (parsed) {
+          void executeVoiceCommandRef.current(parsed);
+        }
+      } else if (detail.type === 'error') {
+        setVoiceError(detail.message || 'No se pudo iniciar el micrófono.');
+        stopVoice();
+      }
+    };
+    window.addEventListener('android-voice', handler);
+    return () => window.removeEventListener('android-voice', handler);
+  }, [stopVoice]);
+
   const startRecognitionInstance = useCallback(() => {
+    if (window.AndroidVoice) {
+      window.AndroidVoice.startListening();
+      return;
+    }
+
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       setVoiceError(
