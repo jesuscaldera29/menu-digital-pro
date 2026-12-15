@@ -70,6 +70,29 @@ function getColombiaDatePrefix(timezone = 'America/Bogota'): string {
   }
 }
 
+function formatDateInTz(rawDate: string, timezone = 'America/Bogota'): string {
+  if (!rawDate) return '';
+  const normalized =
+    rawDate.includes('T') || rawDate.endsWith('Z')
+      ? rawDate
+      : `${rawDate.replace(' ', 'T')}Z`;
+  const d = new Date(normalized);
+  if (Number.isNaN(d.getTime())) return rawDate.slice(0, 10);
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
+  recibido: ['en_preparacion', 'en_camino', 'entregado', 'cancelado'],
+  en_preparacion: ['en_camino', 'entregado'],
+  en_camino: ['entregado'],
+  entregado: [],
+  cancelado: [],
+};
+
 // --- RESUMEN / KPIs ---
 adminRoutes.get('/stats', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
@@ -84,9 +107,10 @@ adminRoutes.get('/stats', requireAdmin, async (c) => {
     .orderBy(desc(orders.createdAt))
     .all();
 
-  const todayPrefix = getColombiaDatePrefix(tenant?.timezone || 'America/Bogota');
+  const tz = tenant?.timezone || 'America/Bogota';
+  const todayPrefix = getColombiaDatePrefix(tz);
   const validOrders = allOrders.filter((o) => o.status !== 'cancelado');
-  const todayOrders = validOrders.filter((o) => o.createdAt.startsWith(todayPrefix));
+  const todayOrders = validOrders.filter((o) => formatDateInTz(o.createdAt, tz) === todayPrefix);
   const pendingOrders = allOrders.filter((o) =>
     ['recibido', 'en_preparacion', 'en_camino'].includes(o.status),
   );
@@ -225,22 +249,25 @@ adminRoutes.get('/orders', async (c) => {
   const status = c.req.query('status');
   const date = c.req.query('date'); // YYYY-MM-DD
 
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  const tz = tenant?.timezone || 'America/Bogota';
+
   const conditions = [eq(orders.tenantId, tenantId)];
   if (status && status !== 'all') {
     conditions.push(eq(orders.status, status));
   }
-  if (date) {
-    conditions.push(gte(orders.createdAt, `${date} 00:00:00`));
-    conditions.push(lte(orders.createdAt, `${date} 23:59:59`));
-  }
 
-  const orderList = await db
+  const rawList = await db
     .select()
     .from(orders)
     .where(and(...conditions))
     .orderBy(desc(orders.createdAt))
-    .limit(100)
+    .limit(date ? 250 : 100)
     .all();
+
+  const orderList = date
+    ? rawList.filter((o) => formatDateInTz(o.createdAt, tz) === date)
+    : rawList;
 
   const orderIds = orderList.map((o) => o.id);
   const items = orderIds.length
@@ -282,18 +309,31 @@ adminRoutes.patch('/orders/:id/status', async (c) => {
     .get();
   if (!existing) return c.json({ error: 'Pedido no encontrado' }, 404);
 
-  if (parsed.data.status === 'cancelado' && existing.status !== 'recibido') {
+  const nextStatus = parsed.data.status;
+  if (existing.status === nextStatus) {
+    return c.json({ ok: true, status: nextStatus });
+  }
+
+  const allowedNext = ALLOWED_STATUS_TRANSITIONS[existing.status] ?? [];
+  if (!allowedNext.includes(nextStatus)) {
+    if (nextStatus === 'cancelado') {
+      return c.json(
+        {
+          error:
+            'Solo se puede cancelar un pedido en estado Recibido (antes de iniciar preparación).',
+        },
+        400,
+      );
+    }
     return c.json(
       {
-        error:
-          'Solo se puede cancelar un pedido en estado Recibido (antes de iniciar preparación).',
+        error: `No se puede cambiar de "${STATUS_LABELS[existing.status] || existing.status}" a "${STATUS_LABELS[nextStatus] || nextStatus}". El flujo de pedidos solo avanza.`,
       },
       400,
     );
   }
 
   const user = c.get('user');
-  const nextStatus = parsed.data.status;
   if (user.role === 'cook' && !['en_preparacion', 'en_camino'].includes(nextStatus)) {
     return c.json({ error: 'Cocina solo puede pasar a En preparación o Listo' }, 403);
   }

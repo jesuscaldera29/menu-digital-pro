@@ -574,6 +574,49 @@ publicRoutes.get('/orders/:token', async (c) => {
   });
 });
 
+publicRoutes.post('/orders/:token/cancel', async (c) => {
+  const token = c.req.param('token');
+  if (!token) return c.json({ error: 'Token requerido' }, 400);
+
+  const db = getDb(c.env.DB);
+  const order = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.trackingToken, token))
+    .get();
+
+  if (!order) return c.json({ error: 'Pedido no encontrado' }, 404);
+
+  if (order.status !== 'recibido') {
+    return c.json(
+      {
+        error:
+          'Este pedido ya está en preparación o finalizado y no puede cancelarse.',
+      },
+      400,
+    );
+  }
+
+  await db
+    .update(orders)
+    .set({ status: 'cancelado', updatedAt: new Date().toISOString() })
+    .where(eq(orders.id, order.id));
+
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, order.tenantId)).get();
+  c.executionCtx.waitUntil(
+    notifyTenantAdmins(db, c.env, order.tenantId, {
+      title: `❌ Pedido ${order.orderNumber} cancelado`,
+      body: `${order.customerName} canceló su pedido antes de iniciar preparación.`,
+      url: '/admin/pedidos',
+      tag: `order-cancel-${order.id}`,
+      icon: tenant?.logoUrl || '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+    }),
+  );
+
+  return c.json({ ok: true, status: 'cancelado' });
+});
+
 // Llamar al mesero o pedir la cuenta desde QR de mesa / Hub
 publicRoutes.post('/table-alerts', async (c) => {
   const body = (await c.req.json().catch(() => null)) as {

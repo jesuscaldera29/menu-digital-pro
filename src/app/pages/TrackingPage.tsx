@@ -1,4 +1,4 @@
-import { Bell, Check, CheckCircle2, ChefHat, Clock, Copy, MessageCircle, PackageCheck, Truck } from 'lucide-react';
+import { Bell, Check, CheckCircle2, ChefHat, Clock, Copy, MessageCircle, PackageCheck, Truck, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { BackButton } from '../components/BackButton';
@@ -30,6 +30,8 @@ export function TrackingPage() {
   const location = useLocation();
   const justCreated = Boolean((location.state as { justCreated?: boolean } | null)?.justCreated);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [order, setOrder] = useState<OrderDTO | null>(null);
   const [tenant, setTenant] = useState<{
     name: string;
@@ -127,6 +129,23 @@ export function TrackingPage() {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     }).catch(() => {});
+  }
+
+  async function handleCancelOrder() {
+    if (!token || !order || order.status !== 'recibido') return;
+    if (!confirm('¿Seguro que deseas cancelar tu pedido?')) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await apiFetch(`/api/public/orders/${encodeURIComponent(token)}/cancel`, {
+        method: 'POST',
+      });
+      setOrder((prev) => (prev ? { ...prev, status: 'cancelado' } : prev));
+    } catch (err) {
+      setCancelError(err instanceof Error ? err.message : 'No pudimos cancelar el pedido');
+    } finally {
+      setCancelling(false);
+    }
   }
 
   return (
@@ -381,6 +400,28 @@ export function TrackingPage() {
                   )}
                 </button>
               </div>
+
+              {order.status === 'recibido' && (
+                <div className="pt-1">
+                  {cancelError && (
+                    <p className="mb-2 rounded-xl bg-red-50 px-3 py-2 text-center text-xs font-bold text-red-700">
+                      {cancelError}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    disabled={cancelling}
+                    onClick={handleCancelOrder}
+                    className="flex w-full items-center justify-center gap-1.5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-extrabold text-red-700 transition hover:bg-red-100 disabled:opacity-60 sm:text-sm"
+                  >
+                    <XCircle className="h-4 w-4" />
+                    {cancelling ? 'Cancelando pedido...' : 'Cancelar pedido'}
+                  </button>
+                  <p className="mt-1 text-center text-[11px] text-stone-400">
+                    Solo puedes cancelar antes de que pase a preparación.
+                  </p>
+                </div>
+              )}
             </div>
           </div>
         </div>
