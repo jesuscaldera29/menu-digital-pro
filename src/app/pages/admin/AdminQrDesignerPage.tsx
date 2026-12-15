@@ -296,10 +296,10 @@ export function AdminQrDesignerPage() {
       const canvas = await renderQrCardCanvas(business, state, selectedTable || null);
       const blob = await canvasToBlob(canvas);
       const suffix = selectedTable ? `mesa-${selectedTable}` : 'general';
-      triggerBlobDownload(blob, `${business.slug}-${suffix}.png`);
-      showToast('ok', 'Tarjeta PNG (300 DPI) descargada');
-    } catch {
-      showToast('err', 'No pudimos generar el PNG');
+      await triggerBlobDownload(blob, `${business.slug}-${suffix}.png`);
+      showToast('ok', 'Tarjeta PNG (300 DPI) guardada en Descargas');
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'No pudimos generar el PNG');
     } finally {
       setExportBusy(null);
     }
@@ -325,10 +325,10 @@ export function AdminQrDesignerPage() {
       const canvas = await renderQrOnlyCanvas(business, selectedTable || null);
       const blob = await canvasToBlob(canvas);
       const suffix = selectedTable ? `mesa-${selectedTable}` : 'general';
-      triggerBlobDownload(blob, `${business.slug}-qr-${suffix}.png`);
-      showToast('ok', 'Código QR descargado');
-    } catch {
-      showToast('err', 'No pudimos exportar el QR');
+      await triggerBlobDownload(blob, `${business.slug}-qr-${suffix}.png`);
+      showToast('ok', 'Código QR guardado en Descargas');
+    } catch (err) {
+      showToast('err', err instanceof Error ? err.message : 'No pudimos exportar el QR');
     } finally {
       setExportBusy(null);
     }
@@ -839,7 +839,13 @@ export function AdminQrDesignerPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => window.print()}
+                  onClick={() => {
+                    if (window.AndroidDownloads?.printCurrentPage) {
+                      window.AndroidDownloads.printCurrentPage();
+                    } else {
+                      window.print();
+                    }
+                  }}
                   className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-4 text-xs font-extrabold text-stone-800 hover:bg-stone-100"
                 >
                   <Printer className="h-4 w-4" /> Imprimir Tarjeta

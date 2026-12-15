@@ -1,6 +1,16 @@
+import { Capacitor } from '@capacitor/core';
 import QRCode from 'qrcode';
 import { jsPDF } from 'jspdf';
 import JSZip from 'jszip';
+
+declare global {
+  interface Window {
+    AndroidDownloads?: {
+      saveBase64File: (base64: string, filename: string, mimeType: string) => boolean;
+      printCurrentPage: () => void;
+    };
+  }
+}
 import {
   buildMenuTargetUrl,
   CARD_SIZES,
@@ -388,7 +398,34 @@ export function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
   });
 }
 
-export function triggerBlobDownload(blob: Blob, filename: string) {
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const idx = result.indexOf(',');
+      resolve(idx >= 0 ? result.slice(idx + 1) : result);
+    };
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function triggerBlobDownload(blob: Blob, filename: string) {
+  if (Capacitor.isNativePlatform()) {
+    if (window.AndroidDownloads?.saveBase64File) {
+      const base64 = await blobToBase64(blob);
+      const ok = window.AndroidDownloads.saveBase64File(base64, filename, blob.type || 'application/octet-stream');
+      if (ok) return;
+    }
+    const file = new File([blob], filename, { type: blob.type || 'application/octet-stream' });
+    if (typeof navigator !== 'undefined' && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file], title: filename });
+      return;
+    }
+    throw new Error('Actualiza la APK a la última versión para guardar archivos en Descargas');
+  }
+
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -417,7 +454,8 @@ export async function downloadCardPdf(
   });
   pdf.addImage(dataUrl, 'PNG', 0, 0, widthMm, heightMm);
   const suffix = tableNumber ? `mesa-${tableNumber}` : 'general';
-  pdf.save(`${business.slug}-${suffix}.pdf`);
+  const pdfBlob = pdf.output('blob');
+  await triggerBlobDownload(pdfBlob, `${business.slug}-${suffix}.pdf`);
 }
 
 export async function downloadAllTablesA4Pdf(
@@ -457,7 +495,8 @@ export async function downloadAllTablesA4Pdf(
     pdf.rect(x, y, cardW, cardH);
   }
 
-  pdf.save(`${business.slug}-tarjetas-a4.pdf`);
+  const pdfBlob = pdf.output('blob');
+  await triggerBlobDownload(pdfBlob, `${business.slug}-tarjetas-a4.pdf`);
 }
 
 export async function downloadAllTablesZip(
@@ -472,5 +511,5 @@ export async function downloadAllTablesZip(
     zip.file(`${business.slug}-mesa-${num}.png`, blob);
   }
   const zipBlob = await zip.generateAsync({ type: 'blob' });
-  triggerBlobDownload(zipBlob, `${business.slug}-tarjetas-qr.zip`);
+  await triggerBlobDownload(zipBlob, `${business.slug}-tarjetas-qr.zip`);
 }
