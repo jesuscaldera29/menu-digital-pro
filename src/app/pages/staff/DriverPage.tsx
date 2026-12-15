@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/BackButton';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
-import { apiFetch, setStoredToken } from '../../lib/api';
+import { apiFetch, logoutStaffSession } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 import type { OrderDTO } from '../../types';
 
@@ -61,8 +61,7 @@ export function DriverPage() {
   }
 
   async function logout() {
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    setStoredToken(null);
+    await logoutStaffSession();
     navigate('/login');
   }
 

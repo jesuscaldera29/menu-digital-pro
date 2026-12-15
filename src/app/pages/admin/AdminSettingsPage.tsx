@@ -1,4 +1,16 @@
-import { Clock, CreditCard, Plus, Save, Tag, Trash2, Upload, X } from 'lucide-react';
+import {
+  Clock,
+  CreditCard,
+  Home,
+  Plus,
+  Save,
+  Store,
+  Tag,
+  Trash2,
+  Truck,
+  Upload,
+  X,
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
@@ -37,6 +49,7 @@ interface CouponRow {
 }
 
 type DayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+type SettingsTab = 'negocio' | 'pagos' | 'horarios' | 'qr' | 'cupones';
 
 const DAY_LABELS: Array<{ key: DayKey; label: string }> = [
   { key: 'mon', label: 'Lunes' },
@@ -58,7 +71,16 @@ const DEFAULT_DAYS: Record<DayKey, { open: string; close: string; closed: boolea
   sun: { open: '09:00', close: '21:00', closed: false },
 };
 
+const TABS: Array<{ id: SettingsTab; label: string; icon: typeof Store }> = [
+  { id: 'negocio', label: 'Negocio y Marca', icon: Store },
+  { id: 'pagos', label: 'Domicilio y Pagos', icon: Truck },
+  { id: 'horarios', label: 'Horarios', icon: Clock },
+  { id: 'qr', label: 'Pantalla QR', icon: Home },
+  { id: 'cupones', label: 'Cupones', icon: Tag },
+];
+
 export function AdminSettingsPage() {
+  const [activeTab, setActiveTab] = useState<SettingsTab>('negocio');
   const [form, setForm] = useState({
     name: '',
     slug: '',
@@ -74,7 +96,10 @@ export function AdminSettingsPage() {
     isManuallyClosed: false,
   });
   const [days, setDays] = useState(DEFAULT_DAYS);
-  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
+    { id: 'cash', label: 'Efectivo', type: 'cash', details: '', active: true },
+    { id: 'nequi', label: 'Nequi / Bancolombia', type: 'transfer', details: '', active: true },
+  ]);
   const [welcomeCfg, setWelcomeCfg] = useState<WelcomeHubConfig>(DEFAULT_WELCOME);
   const [coupons, setCoupons] = useState<CouponRow[]>([]);
   const [couponForm, setCouponForm] = useState({
@@ -92,11 +117,12 @@ export function AdminSettingsPage() {
       const t = res.tenant;
       let isManuallyClosed = false;
       try {
-        const hrs = JSON.parse(String(t.businessHoursJson || '{}'));
-        isManuallyClosed = Boolean(hrs.isManuallyClosed);
-        if (hrs.days) {
-          setDays({ ...DEFAULT_DAYS, ...hrs.days });
-        }
+        const bh = JSON.parse(String(t.businessHoursJson || '{}')) as {
+          isManuallyClosed?: boolean;
+          days?: typeof DEFAULT_DAYS;
+        };
+        isManuallyClosed = Boolean(bh.isManuallyClosed);
+        if (bh.days) setDays({ ...DEFAULT_DAYS, ...bh.days });
       } catch {
         // ignore
       }
@@ -200,495 +226,601 @@ export function AdminSettingsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <form onSubmit={handleSave} className="space-y-5">
-        {/* Datos generales */}
-        <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-base font-extrabold text-stone-900">Configuración del Negocio</h2>
-            <label className="flex items-center gap-2 rounded-xl bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700">
-              <input
-                type="checkbox"
-                checked={form.isManuallyClosed}
-                onChange={(e) => setForm({ ...form, isManuallyClosed: e.target.checked })}
-                className="h-4 w-4 rounded accent-red-600"
-              />
-              Cerrar tienda temporalmente
-            </label>
+    <div className="space-y-5">
+      {/* Encabezado y pestañas ordenadas */}
+      <div className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-extrabold text-stone-900">Ajustes del Negocio</h2>
+            <p className="text-xs text-stone-500">
+              Organiza tu marca, domicilio, horarios, pantalla QR y cupones por sección.
+            </p>
           </div>
+          {form.isManuallyClosed && (
+            <span className="rounded-full bg-red-100 px-3 py-1 text-xs font-extrabold text-red-700">
+              ● Tienda cerrada manualmente
+            </span>
+          )}
+        </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">Nombre</label>
-              <input
-                type="text"
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                WhatsApp (con código país, ej. 573001234567)
-              </label>
-              <input
-                type="text"
-                value={form.whatsappNumber}
-                onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Enlace público del menú (Slug)
-              </label>
-              <div className="flex items-center overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
-                <span className="px-3 text-xs font-semibold text-stone-500">
-                  {window.location.origin}/
-                </span>
-                <input
-                  type="text"
-                  required
-                  pattern="[a-z0-9-]+"
-                  value={form.slug}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
-                    })
-                  }
-                  placeholder="mi-negocio"
-                  className="flex-1 bg-white px-3 py-2 text-sm font-bold text-stone-900 focus:outline-none"
-                />
-              </div>
-              <p className="mt-1 text-[11px] text-stone-400">
-                Solo minúsculas, números y guiones. Al cambiarlo se actualizan tus enlaces y QRs.
-              </p>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Descripción corta / Slogan
-              </label>
-              <input
-                type="text"
-                value={form.tagline}
-                onChange={(e) => setForm({ ...form, tagline: e.target.value })}
-                placeholder="Ej. Hamburguesas artesanales y pedidos a domicilio"
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Costo domicilio (COP)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.deliveryFee}
-                onChange={(e) => setForm({ ...form, deliveryFee: Number(e.target.value) })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Domicilio gratis desde (COP, opcional)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.freeDeliveryFrom}
-                onChange={(e) => setForm({ ...form, freeDeliveryFrom: e.target.value })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Pedido mínimo (COP)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={form.minOrderAmount}
-                onChange={(e) => setForm({ ...form, minOrderAmount: Number(e.target.value) })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Color principal de la marca
-              </label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="color"
-                  value={form.themeColor}
-                  onChange={(e) => setForm({ ...form, themeColor: e.target.value })}
-                  className="h-9 w-14 cursor-pointer rounded-lg border border-stone-200"
-                />
-                <span className="text-xs font-mono text-stone-500">{form.themeColor}</span>
-              </div>
-            </div>
+        <div className="no-scrollbar mt-4 flex gap-2 overflow-x-auto pb-1">
+          {TABS.map((t) => {
+            const Icon = t.icon;
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => setActiveTab(t.id)}
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-extrabold transition ${
+                  active
+                    ? 'bg-orange-600 text-white shadow-xs'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Cantidad de mesas (QR)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={200}
-                value={form.tableCount}
-                onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
+      {activeTab !== 'cupones' ? (
+        <form onSubmit={handleSave} className="space-y-5">
+          {/* TAB 1: NEGOCIO Y MARCA */}
+          {activeTab === 'negocio' && (
+            <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+              <h3 className="text-sm font-extrabold text-stone-900">
+                Información básica e identidad visual
+              </h3>
 
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 py-2.5 text-xs font-semibold text-stone-600">
-              <Upload className="h-4 w-4" /> Subir Logo (R2)
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => e.target.files?.[0] && uploadAsset('logoUrl', e.target.files[0])}
-                className="hidden"
-              />
-            </label>
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-stone-600">
-                Cantidad de mesas (QR)
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={200}
-                value={form.tableCount}
-                onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })}
-                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
-              />
-            </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                    Nombre del negocio
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={form.name}
+                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                    WhatsApp de pedidos (ej. 573001234567)
+                  </label>
+                  <input
+                    type="text"
+                    value={form.whatsappNumber}
+                    onChange={(e) => setForm({ ...form, whatsappNumber: e.target.value })}
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                  />
+                </div>
 
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 py-2.5 text-xs font-semibold text-stone-600">
-              <Upload className="h-4 w-4" /> Subir Banner (R2)
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => e.target.files?.[0] && uploadAsset('bannerUrl', e.target.files[0])}
-                className="hidden"
-              />
-            </label>
-          </div>
-        </section>
-
-        {/* Horarios de atención */}
-        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-          <h3 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
-            <Clock className="h-4 w-4 text-orange-600" /> Horarios de Atención (Hora Colombia)
-          </h3>
-          <div className="mt-3 space-y-2">
-            {DAY_LABELS.map(({ key, label }) => {
-              const d = days[key];
-              return (
-                <div
-                  key={key}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs"
-                >
-                  <span className="w-24 font-bold text-stone-800">{label}</span>
-                  <div className="flex items-center gap-2">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                    Enlace público del menú (Slug)
+                  </label>
+                  <div className="flex items-center overflow-hidden rounded-xl border border-stone-200 bg-stone-50">
+                    <span className="px-3 text-xs font-semibold text-stone-500">
+                      {window.location.origin}/
+                    </span>
                     <input
-                      type="time"
-                      disabled={d.closed}
-                      value={d.open}
+                      type="text"
+                      required
+                      pattern="[a-z0-9-]+"
+                      value={form.slug}
                       onChange={(e) =>
-                        setDays({ ...days, [key]: { ...d, open: e.target.value } })
+                        setForm({
+                          ...form,
+                          slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''),
+                        })
                       }
-                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 disabled:opacity-40"
-                    />
-                    <span>a</span>
-                    <input
-                      type="time"
-                      disabled={d.closed}
-                      value={d.close}
-                      onChange={(e) =>
-                        setDays({ ...days, [key]: { ...d, close: e.target.value } })
-                      }
-                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 disabled:opacity-40"
+                      placeholder="mi-negocio"
+                      className="flex-1 bg-white px-3 py-2.5 text-sm font-bold text-stone-900 focus:outline-none"
                     />
                   </div>
-                  <label className="flex items-center gap-1.5 font-semibold text-stone-600">
-                    <input
-                      type="checkbox"
-                      checked={d.closed}
-                      onChange={(e) =>
-                        setDays({ ...days, [key]: { ...d, closed: e.target.checked } })
-                      }
-                      className="accent-red-600"
-                    />
-                    Cerrado
-                  </label>
+                  <p className="mt-1 text-[11px] text-stone-400">
+                    Solo minúsculas, números y guiones. Al cambiarlo se actualizan tus enlaces y QRs.
+                  </p>
                 </div>
-              );
-            })}
-          </div>
-        </section>
 
-        {/* Métodos de pago dinámicos */}
-        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
-              <CreditCard className="h-4 w-4 text-orange-600" /> Métodos de Pago y Datos Bancarios
-            </h3>
-            <button
-              type="button"
-              onClick={() =>
-                setPaymentMethods((prev) => [
-                  ...prev,
-                  {
-                    id: crypto.randomUUID(),
-                    label: 'Nuevo método',
-                    type: 'transfer',
-                    details: '',
-                    active: true,
-                  },
-                ])
-              }
-              className="inline-flex items-center gap-1 text-xs font-bold text-orange-600"
-            >
-              <Plus className="h-3.5 w-3.5" /> Agregar método
-            </button>
-          </div>
-          <div className="mt-3 space-y-2.5">
-            {paymentMethods.map((pm, idx) => (
-              <div
-                key={pm.id}
-                className="grid grid-cols-1 gap-2 rounded-xl bg-stone-50 p-3 sm:grid-cols-12 sm:items-center"
-              >
-                <input
-                  type="text"
-                  value={pm.label}
-                  onChange={(e) => {
-                    const next = [...paymentMethods];
-                    next[idx].label = e.target.value;
-                    setPaymentMethods(next);
-                  }}
-                  placeholder="Ej. Nequi / Daviplata"
-                  className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs font-semibold sm:col-span-4"
-                />
-                <input
-                  type="text"
-                  value={pm.details}
-                  onChange={(e) => {
-                    const next = [...paymentMethods];
-                    next[idx].details = e.target.value;
-                    setPaymentMethods(next);
-                  }}
-                  placeholder="Instrucciones / Número de cuenta"
-                  className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs sm:col-span-6"
-                />
-                <div className="flex items-center justify-end gap-2 sm:col-span-2">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                    Descripción corta / Slogan
+                  </label>
                   <input
-                    type="checkbox"
-                    checked={pm.active}
-                    onChange={(e) => {
-                      const next = [...paymentMethods];
-                      next[idx].active = e.target.checked;
-                      setPaymentMethods(next);
-                    }}
-                    className="accent-emerald-600"
-                    title="Activo"
+                    type="text"
+                    value={form.tagline}
+                    onChange={(e) => setForm({ ...form, tagline: e.target.value })}
+                    placeholder="Ej. Comida artesanal y pedidos en línea"
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
                   />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                    Color principal de la marca
+                  </label>
+                  <div className="flex items-center gap-3 rounded-xl border border-stone-200 px-3 py-1.5">
+                    <input
+                      type="color"
+                      value={form.themeColor}
+                      onChange={(e) => setForm({ ...form, themeColor: e.target.value })}
+                      className="h-8 w-12 cursor-pointer rounded-lg border-0 bg-transparent"
+                    />
+                    <span className="font-mono text-xs font-bold text-stone-600">
+                      {form.themeColor}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-stone-600">
+                    Cantidad de mesas (QR)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={200}
+                    value={form.tableCount}
+                    onChange={(e) => setForm({ ...form, tableCount: Number(e.target.value) })}
+                    className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+
+              {/* Logo y Banner con vista previa */}
+              <div className="grid grid-cols-1 gap-4 border-t border-stone-100 pt-4 sm:grid-cols-2">
+                <div className="rounded-2xl bg-stone-50 p-3.5">
+                  <p className="mb-2 text-xs font-bold text-stone-700">Logo del negocio</p>
+                  <div className="flex items-center gap-3">
+                    {form.logoUrl ? (
+                      <img
+                        src={form.logoUrl}
+                        alt="Logo"
+                        className="h-14 w-14 rounded-xl border border-stone-200 bg-white object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-14 items-center justify-center rounded-xl bg-stone-200 text-xs font-bold text-stone-500">
+                        Sin logo
+                      </div>
+                    )}
+                    <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-100">
+                      <Upload className="h-4 w-4" /> Cambiar Logo
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => e.target.files?.[0] && uploadAsset('logoUrl', e.target.files[0])}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-stone-50 p-3.5">
+                  <p className="mb-2 text-xs font-bold text-stone-700">Banner superior del menú</p>
+                  <div className="flex items-center gap-3">
+                    {form.bannerUrl ? (
+                      <img
+                        src={form.bannerUrl}
+                        alt="Banner"
+                        className="h-14 w-20 rounded-xl border border-stone-200 bg-white object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-14 w-20 items-center justify-center rounded-xl bg-stone-200 text-[11px] font-bold text-stone-500">
+                        Sin banner
+                      </div>
+                    )}
+                    <label className="flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white py-2.5 text-xs font-bold text-stone-700 hover:bg-stone-100">
+                      <Upload className="h-4 w-4" /> Cambiar Banner
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) =>
+                          e.target.files?.[0] && uploadAsset('bannerUrl', e.target.files[0])
+                        }
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            </section>
+          )}
+
+          {/* TAB 2: DOMICILIO Y PAGOS */}
+          {activeTab === 'pagos' && (
+            <div className="space-y-5">
+              <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+                <h3 className="mb-3 text-sm font-extrabold text-stone-900">
+                  Reglas de domicilio y pedido mínimo
+                </h3>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-stone-600">
+                      Costo domicilio (COP)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={form.deliveryFee}
+                      onChange={(e) => setForm({ ...form, deliveryFee: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-stone-600">
+                      Domicilio gratis desde (COP)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={form.freeDeliveryFrom}
+                      onChange={(e) => setForm({ ...form, freeDeliveryFrom: e.target.value })}
+                      placeholder="Opcional"
+                      className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-semibold text-stone-600">
+                      Pedido mínimo (COP)
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={form.minOrderAmount}
+                      onChange={(e) => setForm({ ...form, minOrderAmount: Number(e.target.value) })}
+                      className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+                <div className="flex items-center justify-between">
+                  <h3 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
+                    <CreditCard className="h-4 w-4 text-orange-600" /> Métodos de Pago y Datos
+                    Bancarios
+                  </h3>
                   <button
                     type="button"
                     onClick={() =>
-                      setPaymentMethods((prev) => prev.filter((_, i) => i !== idx))
+                      setPaymentMethods((prev) => [
+                        ...prev,
+                        {
+                          id: crypto.randomUUID(),
+                          label: 'Nuevo método',
+                          type: 'transfer',
+                          details: '',
+                          active: true,
+                        },
+                      ])
                     }
-                    className="text-stone-400 hover:text-red-600"
+                    className="inline-flex items-center gap-1 rounded-xl bg-orange-50 px-3 py-1.5 text-xs font-bold text-orange-700"
                   >
-                    <X className="h-4 w-4" />
+                    <Plus className="h-3.5 w-3.5" /> Agregar
                   </button>
                 </div>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Pantalla de Bienvenida / Accesos Rápidos */}
-        <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-extrabold text-stone-900">
-                🏠 Pantalla de Bienvenida (Accesos Rápidos)
-              </h3>
-              <p className="text-xs text-stone-500">
-                Configura qué botones ve el cliente antes de entrar al menú (si el Superadmin activó
-                este módulo).
-              </p>
+                <div className="mt-3 space-y-2.5">
+                  {paymentMethods.map((pm, idx) => (
+                    <div
+                      key={pm.id}
+                      className="grid grid-cols-1 gap-2 rounded-xl bg-stone-50 p-3 sm:grid-cols-12 sm:items-center"
+                    >
+                      <input
+                        type="text"
+                        value={pm.label}
+                        onChange={(e) => {
+                          const next = [...paymentMethods];
+                          next[idx].label = e.target.value;
+                          setPaymentMethods(next);
+                        }}
+                        placeholder="Ej. Nequi / Daviplata"
+                        className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold sm:col-span-4"
+                      />
+                      <input
+                        type="text"
+                        value={pm.details}
+                        onChange={(e) => {
+                          const next = [...paymentMethods];
+                          next[idx].details = e.target.value;
+                          setPaymentMethods(next);
+                        }}
+                        placeholder="Número de cuenta o instrucciones"
+                        className="rounded-lg border border-stone-200 bg-white px-2.5 py-2 text-xs sm:col-span-6"
+                      />
+                      <div className="flex items-center justify-between gap-2 sm:col-span-2 sm:justify-end">
+                        <label className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
+                          <input
+                            type="checkbox"
+                            checked={pm.active}
+                            onChange={(e) => {
+                              const next = [...paymentMethods];
+                              next[idx].active = e.target.checked;
+                              setPaymentMethods(next);
+                            }}
+                            className="accent-emerald-600"
+                          />
+                          Activo
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPaymentMethods((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className="rounded-lg p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
             </div>
-            <select
-              value={welcomeCfg.mode}
-              onChange={(e) =>
-                setWelcomeCfg({ ...welcomeCfg, mode: e.target.value as 'always' | 'table_only' })
-              }
-              className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-1.5 text-xs font-bold"
-            >
-              <option value="always">Mostrar siempre al abrir el menú</option>
-              <option value="table_only">Solo al escanear QR de mesa (?mesa=X)</option>
-            </select>
-          </div>
+          )}
 
-          <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
-            {[
-              { key: 'showMenuBtn', label: '🍽️ Ver Menú' },
-              { key: 'showCallWaiter', label: '🔔 Llamar Mesero' },
-              { key: 'showRequestBill', label: '💵 Pedir Cuenta' },
-              { key: 'showWifi', label: '📶 WiFi Local' },
-              { key: 'showGoogleReview', label: '⭐ Google Maps' },
-              { key: 'showSocials', label: '📱 Redes Sociales' },
-              { key: 'showWhatsapp', label: '💬 WhatsApp' },
-              { key: 'showLocation', label: '📍 Ubicación' },
-              { key: 'autoPromptPush', label: '📲 Pedir Push al cliente (QR)' },
-            ].map((item) => (
-              <label
-                key={item.key}
-                className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 font-semibold text-stone-700"
-              >
-                <input
-                  type="checkbox"
-                  checked={Boolean(welcomeCfg[item.key as keyof WelcomeHubConfig])}
+          {/* TAB 3: HORARIOS */}
+          {activeTab === 'horarios' && (
+            <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-100 pb-4">
+                <div>
+                  <h3 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
+                    <Clock className="h-4 w-4 text-orange-600" /> Horarios de Atención (Colombia)
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Define en qué horario tu menú acepta pedidos.
+                  </p>
+                </div>
+                <label className="flex cursor-pointer items-center gap-2 rounded-xl bg-red-50 px-3.5 py-2 text-xs font-bold text-red-700">
+                  <input
+                    type="checkbox"
+                    checked={form.isManuallyClosed}
+                    onChange={(e) => setForm({ ...form, isManuallyClosed: e.target.checked })}
+                    className="h-4 w-4 rounded accent-red-600"
+                  />
+                  Cerrar tienda temporalmente
+                </label>
+              </div>
+
+              <div className="mt-4 space-y-2">
+                {DAY_LABELS.map(({ key, label }) => {
+                  const d = days[key];
+                  return (
+                    <div
+                      key={key}
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-stone-50 px-3.5 py-2.5 text-xs"
+                    >
+                      <span className="w-24 font-bold text-stone-800">{label}</span>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="time"
+                          disabled={d.closed}
+                          value={d.open}
+                          onChange={(e) =>
+                            setDays({ ...days, [key]: { ...d, open: e.target.value } })
+                          }
+                          className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 disabled:opacity-40"
+                        />
+                        <span className="text-stone-400">a</span>
+                        <input
+                          type="time"
+                          disabled={d.closed}
+                          value={d.close}
+                          onChange={(e) =>
+                            setDays({ ...days, [key]: { ...d, close: e.target.value } })
+                          }
+                          className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 disabled:opacity-40"
+                        />
+                      </div>
+                      <label className="flex items-center gap-1.5 font-semibold text-stone-600">
+                        <input
+                          type="checkbox"
+                          checked={d.closed}
+                          onChange={(e) =>
+                            setDays({ ...days, [key]: { ...d, closed: e.target.checked } })
+                          }
+                          className="accent-red-600"
+                        />
+                        Cerrado
+                      </label>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {/* TAB 4: PANTALLA QR */}
+          {activeTab === 'qr' && (
+            <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h3 className="text-sm font-extrabold text-stone-900">
+                    🏠 Pantalla de Bienvenida (Accesos Rápidos)
+                  </h3>
+                  <p className="text-xs text-stone-500">
+                    Elige qué ve el cliente al abrir el enlace o escanear el QR de mesa.
+                  </p>
+                </div>
+                <select
+                  value={welcomeCfg.mode}
                   onChange={(e) =>
-                    setWelcomeCfg({ ...welcomeCfg, [item.key]: e.target.checked })
+                    setWelcomeCfg({ ...welcomeCfg, mode: e.target.value as 'always' | 'table_only' })
                   }
-                  className="accent-orange-600"
+                  className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold"
+                >
+                  <option value="always">Mostrar siempre al abrir</option>
+                  <option value="table_only">Solo al escanear QR de mesa</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-3">
+                {[
+                  { key: 'showMenuBtn', label: '🍽️ Ver Menú' },
+                  { key: 'showCallWaiter', label: '🔔 Llamar Mesero' },
+                  { key: 'showRequestBill', label: '💵 Pedir Cuenta' },
+                  { key: 'showWifi', label: '📶 WiFi Local' },
+                  { key: 'showGoogleReview', label: '⭐ Google Maps' },
+                  { key: 'showSocials', label: '📱 Redes Sociales' },
+                  { key: 'showWhatsapp', label: '💬 WhatsApp' },
+                  { key: 'showLocation', label: '📍 Ubicación' },
+                  { key: 'autoPromptPush', label: '📲 Push al cliente (QR)' },
+                ].map((item) => (
+                  <label
+                    key={item.key}
+                    className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2.5 font-semibold text-stone-700"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(welcomeCfg[item.key as keyof WelcomeHubConfig])}
+                      onChange={(e) =>
+                        setWelcomeCfg({ ...welcomeCfg, [item.key]: e.target.checked })
+                      }
+                      className="accent-orange-600"
+                    />
+                    {item.label}
+                  </label>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <input
+                  type="text"
+                  value={welcomeCfg.wifiName}
+                  onChange={(e) => setWelcomeCfg({ ...welcomeCfg, wifiName: e.target.value })}
+                  placeholder="Nombre de red WiFi"
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
                 />
-                {item.label}
-              </label>
+                <input
+                  type="text"
+                  value={welcomeCfg.wifiPassword}
+                  onChange={(e) => setWelcomeCfg({ ...welcomeCfg, wifiPassword: e.target.value })}
+                  placeholder="Contraseña WiFi"
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+                />
+                <input
+                  type="url"
+                  value={welcomeCfg.googleReviewUrl}
+                  onChange={(e) =>
+                    setWelcomeCfg({ ...welcomeCfg, googleReviewUrl: e.target.value })
+                  }
+                  placeholder="Link de Google Maps para calificar"
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+                />
+                <input
+                  type="url"
+                  value={welcomeCfg.mapsLocationUrl}
+                  onChange={(e) =>
+                    setWelcomeCfg({ ...welcomeCfg, mapsLocationUrl: e.target.value })
+                  }
+                  placeholder="Link de Google Maps (Cómo llegar)"
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+                />
+                <input
+                  type="url"
+                  value={welcomeCfg.instagramUrl}
+                  onChange={(e) => setWelcomeCfg({ ...welcomeCfg, instagramUrl: e.target.value })}
+                  placeholder="URL de Instagram"
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+                />
+                <input
+                  type="url"
+                  value={welcomeCfg.tiktokUrl}
+                  onChange={(e) => setWelcomeCfg({ ...welcomeCfg, tiktokUrl: e.target.value })}
+                  placeholder="URL de TikTok"
+                  className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+                />
+              </div>
+            </section>
+          )}
+
+          {/* Barra guardar siempre visible */}
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-6 py-3 text-sm font-extrabold text-white shadow-sm hover:bg-orange-700 disabled:opacity-60"
+            >
+              <Save className="h-4 w-4" /> {saving ? 'Guardando...' : 'Guardar cambios'}
+            </button>
+            {savedMsg && <span className="text-xs font-bold text-emerald-600">✓ Cambios guardados</span>}
+            {errorMsg && <span className="text-xs font-bold text-red-600">{errorMsg}</span>}
+          </div>
+        </form>
+      ) : (
+        /* TAB 5: CUPONES */
+        <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
+            <Tag className="h-4 w-4 text-orange-600" /> Cupones de Descuento
+          </h3>
+          <form onSubmit={handleAddCoupon} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <input
+              type="text"
+              required
+              value={couponForm.code}
+              onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })}
+              placeholder="Código (EJ: PROMO10)"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs uppercase"
+            />
+            <select
+              value={couponForm.discountType}
+              onChange={(e) =>
+                setCouponForm({ ...couponForm, discountType: e.target.value as 'percent' | 'fixed' })
+              }
+              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs"
+            >
+              <option value="percent">Porcentaje (%)</option>
+              <option value="fixed">Valor fijo (COP)</option>
+            </select>
+            <input
+              type="number"
+              required
+              min={1}
+              value={couponForm.discountValue}
+              onChange={(e) => setCouponForm({ ...couponForm, discountValue: e.target.value })}
+              placeholder="Valor"
+              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white"
+            >
+              Crear cupón
+            </button>
+          </form>
+
+          <div className="mt-4 space-y-2">
+            {coupons.map((c) => (
+              <div
+                key={c.id}
+                className="flex items-center justify-between rounded-xl bg-stone-50 px-3.5 py-2.5 text-xs"
+              >
+                <div>
+                  <span className="font-extrabold text-stone-900">{c.code}</span>
+                  <span className="ml-2 text-stone-600">
+                    {c.discountType === 'percent'
+                      ? `${c.discountValue}% DTO`
+                      : `${formatCOP(c.discountValue)} DTO`}
+                  </span>
+                  <span className="ml-2 text-stone-400">• Usos: {c.usedCount}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => deleteCoupon(c.id)}
+                  className="text-stone-400 hover:text-red-600"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             ))}
           </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input
-              type="text"
-              value={welcomeCfg.wifiName}
-              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, wifiName: e.target.value })}
-              placeholder="Nombre de red WiFi"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-            />
-            <input
-              type="text"
-              value={welcomeCfg.wifiPassword}
-              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, wifiPassword: e.target.value })}
-              placeholder="Contraseña WiFi"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-            />
-            <input
-              type="url"
-              value={welcomeCfg.googleReviewUrl}
-              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, googleReviewUrl: e.target.value })}
-              placeholder="Link de Google Maps para calificar"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-            />
-            <input
-              type="url"
-              value={welcomeCfg.mapsLocationUrl}
-              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, mapsLocationUrl: e.target.value })}
-              placeholder="Link de Google Maps (Cómo llegar)"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-            />
-            <input
-              type="url"
-              value={welcomeCfg.instagramUrl}
-              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, instagramUrl: e.target.value })}
-              placeholder="URL de Instagram"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-            />
-            <input
-              type="url"
-              value={welcomeCfg.tiktokUrl}
-              onChange={(e) => setWelcomeCfg({ ...welcomeCfg, tiktokUrl: e.target.value })}
-              placeholder="URL de TikTok"
-              className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-            />
-          </div>
         </section>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-6 py-3 text-sm font-bold text-white shadow-sm hover:bg-orange-700"
-          >
-            <Save className="h-4 w-4" /> {saving ? 'Guardando...' : 'Guardar toda la configuración'}
-          </button>
-          {savedMsg && <span className="text-xs font-bold text-emerald-600">✓ Configuración guardada</span>}
-          {errorMsg && <span className="text-xs font-bold text-red-600">{errorMsg}</span>}
-        </div>
-      </form>
-
-      {/* Cupones */}
-      <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-        <h2 className="flex items-center gap-2 text-base font-extrabold text-stone-900">
-          <Tag className="h-4 w-4 text-orange-600" /> Cupones de Descuento
-        </h2>
-        <form onSubmit={handleAddCoupon} className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <input
-            type="text"
-            required
-            value={couponForm.code}
-            onChange={(e) => setCouponForm({ ...couponForm, code: e.target.value.toUpperCase() })}
-            placeholder="Código (EJ: PROMO10)"
-            className="rounded-xl border border-stone-200 px-3 py-2 text-xs uppercase"
-          />
-          <select
-            value={couponForm.discountType}
-            onChange={(e) =>
-              setCouponForm({ ...couponForm, discountType: e.target.value as 'percent' | 'fixed' })
-            }
-            className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs"
-          >
-            <option value="percent">Porcentaje (%)</option>
-            <option value="fixed">Valor fijo (COP)</option>
-          </select>
-          <input
-            type="number"
-            required
-            min={1}
-            value={couponForm.discountValue}
-            onChange={(e) => setCouponForm({ ...couponForm, discountValue: e.target.value })}
-            placeholder="Valor"
-            className="rounded-xl border border-stone-200 px-3 py-2 text-xs"
-          />
-          <button
-            type="submit"
-            className="rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white"
-          >
-            Crear cupón
-          </button>
-        </form>
-
-        <div className="mt-4 space-y-2">
-          {coupons.map((c) => (
-            <div
-              key={c.id}
-              className="flex items-center justify-between rounded-xl bg-stone-50 px-3.5 py-2.5 text-xs"
-            >
-              <div>
-                <span className="font-extrabold text-stone-900">{c.code}</span>
-                <span className="ml-2 text-stone-600">
-                  {c.discountType === 'percent'
-                    ? `${c.discountValue}% DTO`
-                    : `${formatCOP(c.discountValue)} DTO`}
-                </span>
-                <span className="ml-2 text-stone-400">• Usos: {c.usedCount}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => deleteCoupon(c.id)}
-                className="text-stone-400 hover:text-red-600"
-              >
-                <Trash2 className="h-4 w-4" />
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
+      )}
     </div>
   );
 }

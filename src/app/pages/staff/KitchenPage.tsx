@@ -15,7 +15,7 @@ import { useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/BackButton';
 import { EpicLoader } from '../../components/EpicLoader';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
-import { apiFetch, setStoredToken } from '../../lib/api';
+import { apiFetch, logoutStaffSession } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
 import { playNewOrderAlert } from '../../lib/sounds';
 import {
@@ -404,8 +404,7 @@ export function KitchenPage() {
 
   async function logout() {
     stopVoice();
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    setStoredToken(null);
+    await logoutStaffSession();
     navigate('/login');
   }
 

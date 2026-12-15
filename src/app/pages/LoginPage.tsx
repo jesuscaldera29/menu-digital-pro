@@ -12,10 +12,17 @@ import {
   Truck,
   UtensilsCrossed,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { EpicLoader } from '../components/EpicLoader';
 import { usePushNotifications } from '../hooks/usePushNotifications';
-import { apiFetch, setStoredToken } from '../lib/api';
+import {
+  apiFetch,
+  getLastLoginEmail,
+  getStoredToken,
+  setLastLoginEmail,
+  setStoredToken,
+} from '../lib/api';
 import { initNativePushIfAvailable } from '../lib/nativePush';
 import type { AuthUser } from '../types';
 
@@ -31,9 +38,10 @@ const ROLE_HIGHLIGHTS = [
 export function LoginPage() {
   const navigate = useNavigate();
   const push = usePushNotifications();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => getLastLoginEmail());
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(() => Boolean(getStoredToken()));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [branding, setBranding] = useState<{ appName: string; logoUrl: string | null }>({
@@ -51,6 +59,36 @@ export function LoginPage() {
       .catch(() => {});
   }, []);
 
+  const redirectByRole = useCallback(
+    (role: AuthUser['role']) => {
+      if (role === 'superadmin') navigate('/superadmin', { replace: true });
+      else if (role === 'cook') navigate('/cocina', { replace: true });
+      else if (role === 'waiter') navigate('/mesero', { replace: true });
+      else if (role === 'driver') navigate('/repartidor', { replace: true });
+      else if (role === 'cashier') navigate('/caja', { replace: true });
+      else navigate('/admin/resumen', { replace: true });
+    },
+    [navigate],
+  );
+
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) return;
+    apiFetch<{ user: AuthUser }>('/api/auth/me')
+      .then((res) => {
+        if (res.user) {
+          setLastLoginEmail(res.user.email || '');
+          redirectByRole(res.user.role);
+        } else {
+          setCheckingSession(false);
+        }
+      })
+      .catch(() => {
+        setStoredToken(null);
+        setCheckingSession(false);
+      });
+  }, [redirectByRole]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -61,29 +99,33 @@ export function LoginPage() {
         body: JSON.stringify({ email, password }),
       });
       setStoredToken(res.token);
+      setLastLoginEmail(res.user.email || email);
 
-      // Solicitar permisos de notificación al iniciar sesión (Android / iOS / Web)
-      if (res.user.role !== 'superadmin') {
-        initNativePushIfAvailable()
-          .then((isNative) => {
-            if (!isNative && push.supported) {
-              return push.subscribe({ role: 'admin' });
-            }
-          })
-          .catch(() => {});
-      }
+      // Solicitar permisos de notificación y micrófono solo después de iniciar sesión
+      initNativePushIfAvailable()
+        .then((isNative) => {
+          if (!isNative && res.user.role !== 'superadmin' && push.supported) {
+            return push.subscribe({ role: 'admin' });
+          }
+        })
+        .catch(() => {});
 
-      if (res.user.role === 'superadmin') navigate('/superadmin');
-      else if (res.user.role === 'cook') navigate('/cocina');
-      else if (res.user.role === 'waiter') navigate('/mesero');
-      else if (res.user.role === 'driver') navigate('/repartidor');
-      else if (res.user.role === 'cashier') navigate('/caja');
-      else navigate('/admin/resumen');
+      redirectByRole(res.user.role);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
     } finally {
       setLoading(false);
     }
+  }
+
+  if (checkingSession) {
+    return (
+      <EpicLoader
+        variant="splash"
+        title="Recuperando tu sesión..."
+        subtitle="Entrando a tu panel"
+      />
+    );
   }
 
   return (

@@ -3,12 +3,16 @@ package com.menudigitalpro.app;
 import android.Manifest;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
+import android.webkit.JavascriptInterface;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
 import androidx.core.app.ActivityCompat;
+import androidx.core.app.NotificationManagerCompat;
 import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 import java.util.ArrayList;
@@ -17,13 +21,13 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
 
     private static final int PERMISSION_REQUEST_CODE = 1001;
+    private boolean bridgeAttached = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         createHighPriorityNotificationChannel();
-        requestAppPermissionsIfNeeded();
 
         getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
             @Override
@@ -38,7 +42,50 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
-    private void requestAppPermissionsIfNeeded() {
+    @Override
+    public void onStart() {
+        super.onStart();
+        if (!bridgeAttached && getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().addJavascriptInterface(new AndroidPermissionsBridge(), "AndroidPermissions");
+            bridgeAttached = true;
+        }
+    }
+
+    public class AndroidPermissionsBridge {
+        @JavascriptInterface
+        public void requestAll() {
+            runOnUiThread(() -> requestAppPermissionsNow());
+        }
+
+        @JavascriptInterface
+        public boolean hasNotifications() {
+            boolean enabled = NotificationManagerCompat.from(MainActivity.this).areNotificationsEnabled();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                return enabled && ContextCompat.checkSelfPermission(
+                    MainActivity.this,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED;
+            }
+            return enabled;
+        }
+
+        @JavascriptInterface
+        public void openNotificationSettings() {
+            runOnUiThread(() -> {
+                Intent intent = new Intent();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
+                    intent.putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+                } else {
+                    intent.setAction(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    intent.setData(android.net.Uri.parse("package:" + getPackageName()));
+                }
+                startActivity(intent);
+            });
+        }
+    }
+
+    private void requestAppPermissionsNow() {
         List<String> needed = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)

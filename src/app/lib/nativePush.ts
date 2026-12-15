@@ -2,6 +2,16 @@ import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { playNewOrderAlert } from './sounds';
 
+declare global {
+  interface Window {
+    AndroidPermissions?: {
+      requestAll: () => void;
+      hasNotifications: () => boolean;
+      openNotificationSettings: () => void;
+    };
+  }
+}
+
 export function isIosDevice(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /iphone|ipad|ipod/i.test(navigator.userAgent);
@@ -15,21 +25,41 @@ export function isStandalonePwa(): boolean {
   );
 }
 
+export function areNativeNotificationsEnabled(): boolean {
+  if (!Capacitor.isNativePlatform()) return true;
+  try {
+    return window.AndroidPermissions ? window.AndroidPermissions.hasNotifications() : true;
+  } catch {
+    return true;
+  }
+}
+
+export function openNativeNotificationSettings() {
+  try {
+    window.AndroidPermissions?.openNotificationSettings();
+  } catch {
+    // ignore
+  }
+}
+
 export async function initNativePushIfAvailable(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
 
-  // Evita crash fatal de Firebase en Android cuando aún no se configura google-services.json
-  if (import.meta.env.VITE_FCM_ENABLED !== 'true') {
-    return false;
-  }
-
   try {
+    // Solicita permisos nativos de Android (Notificaciones + Micrófono) solo después del login
+    window.AndroidPermissions?.requestAll();
+
     let perm = await PushNotifications.checkPermissions();
     if (perm.receive === 'prompt') {
       perm = await PushNotifications.requestPermissions();
     }
-    if (perm.receive !== 'granted') return false;
 
+    // Solo registrar token FCM si google-services.json está configurado (evita crash nativo)
+    if (import.meta.env.VITE_FCM_ENABLED !== 'true') {
+      return true;
+    }
+
+    if (perm.receive !== 'granted') return false;
     await PushNotifications.register();
 
     PushNotifications.addListener('pushNotificationReceived', () => {

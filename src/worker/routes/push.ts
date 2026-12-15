@@ -88,15 +88,19 @@ pushRoutes.post('/subscribe', async (c) => {
 });
 
 pushRoutes.post('/unsubscribe', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as { endpoint?: string } | null;
+  const body = (await c.req.json().catch(() => null)) as { endpoint?: string; role?: string } | null;
   if (!body?.endpoint) {
     return c.json({ error: 'endpoint requerido' }, 400);
   }
   const db = getDb(c.env.DB);
+  const condition =
+    body.role === 'admin'
+      ? and(eq(pushSubscriptions.endpoint, body.endpoint), eq(pushSubscriptions.role, 'admin'))
+      : eq(pushSubscriptions.endpoint, body.endpoint);
   await db
     .update(pushSubscriptions)
     .set({ isActive: false })
-    .where(eq(pushSubscriptions.endpoint, body.endpoint));
+    .where(condition);
   return c.json({ ok: true });
 });
 

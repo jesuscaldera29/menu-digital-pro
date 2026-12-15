@@ -1,7 +1,14 @@
+import { Capacitor } from '@capacitor/core';
 import { Bell, Smartphone } from 'lucide-react';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePushNotifications } from '../hooks/usePushNotifications';
-import { initNativePushIfAvailable, isIosDevice, isStandalonePwa } from '../lib/nativePush';
+import {
+  areNativeNotificationsEnabled,
+  initNativePushIfAvailable,
+  isIosDevice,
+  isStandalonePwa,
+  openNativeNotificationSettings,
+} from '../lib/nativePush';
 
 interface Props {
   tenantSlug?: string;
@@ -10,13 +17,16 @@ interface Props {
 export function PushAutoPrompt({ tenantSlug }: Props) {
   const push = usePushNotifications();
   const attempted = useRef(false);
+  const isNative = Capacitor.isNativePlatform();
+  const [nativeNotifOk, setNativeNotifOk] = useState(() => areNativeNotificationsEnabled());
 
   useEffect(() => {
     if (attempted.current) return;
 
-    initNativePushIfAvailable().then((isNative) => {
-      if (isNative) {
+    initNativePushIfAvailable().then((handledNative) => {
+      if (handledNative) {
         attempted.current = true;
+        setTimeout(() => setNativeNotifOk(areNativeNotificationsEnabled()), 1200);
         return;
       }
       if (!push.supported) return;
@@ -26,6 +36,43 @@ export function PushAutoPrompt({ tenantSlug }: Props) {
       }
     });
   }, [push, tenantSlug]);
+
+  if (isNative) {
+    if (nativeNotifOk) return null;
+    return (
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-orange-50 p-3.5 text-xs text-orange-900 ring-1 ring-orange-200">
+        <div className="flex items-center gap-2.5">
+          <Bell className="h-5 w-5 shrink-0 text-orange-600" />
+          <div>
+            <p className="font-extrabold">Activa las alertas en la App</p>
+            <p className="text-orange-700">
+              Permite notificaciones y micrófono para recibir alertas de pedidos al instante.
+            </p>
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              initNativePushIfAvailable().then(() =>
+                setTimeout(() => setNativeNotifOk(areNativeNotificationsEnabled()), 1200),
+              );
+            }}
+            className="rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-extrabold text-white"
+          >
+            Activar alertas
+          </button>
+          <button
+            type="button"
+            onClick={openNativeNotificationSettings}
+            className="rounded-xl bg-white px-3 py-2 text-xs font-bold text-orange-700 ring-1 ring-orange-200"
+          >
+            Ajustes
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const iosNotInstalled = isIosDevice() && !isStandalonePwa();
 
@@ -58,7 +105,7 @@ export function PushAutoPrompt({ tenantSlug }: Props) {
         type="button"
         disabled={push.loading}
         onClick={() => push.subscribe({ role: 'admin', tenantSlug })}
-        className="rounded-xl bg-orange-600 px-4 py-2 font-bold text-white shadow-xs hover:bg-orange-700"
+        className="rounded-xl bg-orange-600 px-4 py-2 text-xs font-extrabold text-white"
       >
         {push.loading ? 'Activando...' : 'Permitir notificaciones'}
       </button>

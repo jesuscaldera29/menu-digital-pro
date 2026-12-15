@@ -20,7 +20,7 @@ import { useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/BackButton';
 import { ProductModal } from '../../components/ProductModal';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
-import { apiFetch, setStoredToken } from '../../lib/api';
+import { apiFetch, logoutStaffSession } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
 import { playAddSound, playNewOrderAlert } from '../../lib/sounds';
 import type { Category, ExtraOption, OrderDTO, Product, ProductVariant } from '../../types';
@@ -150,8 +150,7 @@ export function WaiterPage() {
   }
 
   async function logout() {
-    setStoredToken(null);
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await logoutStaffSession();
     window.location.replace('/login');
   }
 

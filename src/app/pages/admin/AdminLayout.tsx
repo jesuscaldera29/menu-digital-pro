@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import {
   Bell,
   BellRing,
@@ -18,7 +19,12 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { EpicLoader } from '../../components/EpicLoader';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
-import { apiFetch, setStoredToken } from '../../lib/api';
+import { apiFetch, logoutStaffSession } from '../../lib/api';
+import {
+  areNativeNotificationsEnabled,
+  initNativePushIfAvailable,
+  openNativeNotificationSettings,
+} from '../../lib/nativePush';
 import type { AuthUser } from '../../types';
 
 export function AdminLayout() {
@@ -27,6 +33,8 @@ export function AdminLayout() {
   const [tenant, setTenant] = useState<{ id: string; slug: string; name: string } | null>(null);
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const isNative = Capacitor.isNativePlatform();
+  const [nativeAlertsOk, setNativeAlertsOk] = useState(() => areNativeNotificationsEnabled());
   const push = usePushNotifications();
 
   useEffect(() => {
@@ -49,8 +57,7 @@ export function AdminLayout() {
   }, [navigate]);
 
   async function handleLogout() {
-    setStoredToken(null);
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await logoutStaffSession();
     window.location.replace('/login');
   }
 
@@ -86,27 +93,57 @@ export function AdminLayout() {
           </div>
 
           <div className="flex items-center gap-2">
-            {push.supported && (
+            {isNative ? (
               <button
                 type="button"
-                disabled={push.loading}
-                onClick={() => push.subscribe({ role: 'admin', tenantSlug: tenant?.slug })}
+                onClick={() => {
+                  if (nativeAlertsOk) {
+                    openNativeNotificationSettings();
+                  } else {
+                    initNativePushIfAvailable().then(() =>
+                      setTimeout(() => setNativeAlertsOk(areNativeNotificationsEnabled()), 1200),
+                    );
+                  }
+                }}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                  push.subscribed
+                  nativeAlertsOk
                     ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
                     : 'bg-orange-600 text-white shadow-xs hover:bg-orange-700'
                 }`}
               >
-                {push.subscribed ? (
+                {nativeAlertsOk ? (
                   <>
                     <BellRing className="h-3.5 w-3.5" /> Alertas activas
                   </>
                 ) : (
                   <>
-                    <Bell className="h-3.5 w-3.5" /> Activar Push
+                    <Bell className="h-3.5 w-3.5" /> Activar alertas
                   </>
                 )}
               </button>
+            ) : (
+              push.supported && (
+                <button
+                  type="button"
+                  disabled={push.loading}
+                  onClick={() => push.subscribe({ role: 'admin', tenantSlug: tenant?.slug })}
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    push.subscribed
+                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
+                      : 'bg-orange-600 text-white shadow-xs hover:bg-orange-700'
+                  }`}
+                >
+                  {push.subscribed ? (
+                    <>
+                      <BellRing className="h-3.5 w-3.5" /> Alertas activas
+                    </>
+                  ) : (
+                    <>
+                      <Bell className="h-3.5 w-3.5" /> Activar Push
+                    </>
+                  )}
+                </button>
+              )
             )}
 
             {tenant?.slug && (

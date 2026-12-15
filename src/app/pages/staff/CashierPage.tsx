@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/BackButton';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
-import { apiFetch, setStoredToken } from '../../lib/api';
+import { apiFetch, logoutStaffSession } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
 import { playNewOrderAlert } from '../../lib/sounds';
 import type { OrderDTO } from '../../types';
@@ -149,8 +149,7 @@ export function CashierPage() {
   }
 
   async function logout() {
-    setStoredToken(null);
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    await logoutStaffSession();
     window.location.replace('/login');
   }
 

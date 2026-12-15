@@ -75,3 +75,40 @@ export async function apiFetch<T>(
   }
   return data as T;
 }
+
+const LAST_EMAIL_KEY = 'mdp_last_email';
+
+export function getLastLoginEmail(): string {
+  try {
+    return localStorage.getItem(LAST_EMAIL_KEY) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setLastLoginEmail(email: string) {
+  try {
+    if (email) localStorage.setItem(LAST_EMAIL_KEY, email);
+  } catch {
+    // ignore
+  }
+}
+
+export async function logoutStaffSession(): Promise<void> {
+  try {
+    if ('serviceWorker' in navigator && 'PushManager' in window) {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      if (sub?.endpoint) {
+        await apiFetch('/api/push/unsubscribe', {
+          method: 'POST',
+          body: JSON.stringify({ endpoint: sub.endpoint, role: 'admin' }),
+        }).catch(() => {});
+      }
+    }
+  } catch {
+    // ignore
+  }
+  await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  setStoredToken(null);
+}

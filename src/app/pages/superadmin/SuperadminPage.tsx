@@ -2,7 +2,7 @@ import { Building2, Download, ExternalLink, Globe, Image as ImageIcon, LogOut, P
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/BackButton';
-import { apiFetch, setStoredToken } from '../../lib/api';
+import { apiFetch, logoutStaffSession } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 
 interface TenantFeatures {
@@ -285,8 +285,7 @@ export function SuperadminPage() {
   }
 
   async function handleLogout() {
-    await apiFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
-    setStoredToken(null);
+    await logoutStaffSession();
     navigate('/login');
   }
 
