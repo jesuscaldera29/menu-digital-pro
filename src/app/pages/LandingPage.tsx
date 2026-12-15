@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
+  Store,
   Truck,
   UtensilsCrossed,
   Wifi,
@@ -55,11 +56,11 @@ interface PlatformInfo {
 }
 
 const DEFAULT_LANDING: LandingConfig = {
-  heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
-  heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+  heroBadge: 'Menú Digital Administrable • Gestión en tiempo real',
+  heroTitle: 'Simplifica tu negocio. Mejora la experiencia de tus clientes.',
   heroSubtitle:
-    'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
-  heroCtaText: 'Activar mi Menú Digital',
+    'Organiza tus pedidos, mejora la atención de tus clientes y administra tu negocio desde una sola plataforma, estés donde estés.',
+  heroCtaText: 'Explorar demostración',
   wompiUrl: '',
   airtmInfo: '',
   transferBankInfo: 'Nequi / Bancolombia / Davivienda',
@@ -77,7 +78,7 @@ export function LandingPage() {
     appName: 'Menú Digital Pro',
     logoUrl: null,
     apkUrl: null,
-    apkVersion: '1.1.0',
+    apkVersion: '1.1.2',
     salesWhatsapp: '573000000000',
     metaPixelId: '',
     tiktokPixelId: '',
@@ -124,7 +125,7 @@ export function LandingPage() {
   function buildSalesWaUrl(customText?: string) {
     const text =
       customText ||
-      `Hola! Me interesa activar ${platform.appName} (${formatCOP(price)}/mes) para mi restaurante. Quiero más información.`;
+      `Hola! Me gustaría conversar sobre cómo ${platform.appName} puede ayudar a organizar mi negocio.`;
     return `https://wa.me/${waPhone}?text=${encodeURIComponent(text)}`;
   }
 
@@ -141,7 +142,7 @@ export function LandingPage() {
     trackPixelEvent(mode === 'buy' ? 'InitiateCheckout' : 'Lead', {
       value: price,
       currency: 'COP',
-      content_name: mode === 'buy' ? 'Plan Mensual Completo' : 'Asesoría WhatsApp',
+      content_name: mode === 'buy' ? 'Plan Mensual Completo' : 'Hablemos de tu negocio',
     });
   }
 
@@ -175,7 +176,7 @@ export function LandingPage() {
     <div className="min-h-screen bg-stone-50 text-stone-900">
       {/* Navbar Sticky */}
       <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-2.5">
             {platform.logoUrl ? (
               <img
@@ -193,18 +194,18 @@ export function LandingPage() {
             </span>
           </div>
 
-          <nav className="hidden items-center gap-6 text-xs font-bold text-stone-600 md:flex">
-            <a href="#modulos" className="hover:text-orange-600">
-              Funciones
+          <nav className="hidden items-center gap-7 text-xs font-bold text-stone-600 md:flex">
+            <a href="#modulos" className="transition hover:text-orange-600">
+              Soluciones
             </a>
-            <a href="#comparativa" className="hover:text-orange-600">
-              Comparativa
+            <a href="#comparativa" className="transition hover:text-orange-600">
+              Por qué elegirnos
             </a>
-            <a href="#precio" className="hover:text-orange-600">
-              Precio y Pagos
+            <a href="#precio" className="transition hover:text-orange-600">
+              Inversión
             </a>
-            <Link to="/demo" className="text-orange-600 hover:underline">
-              Probar Demo
+            <Link to="/demo?desde=landing" className="text-orange-600 hover:underline">
+              Demostración
             </Link>
           </nav>
 
@@ -215,72 +216,77 @@ export function LandingPage() {
             >
               Ingresar
             </Link>
-            <button
-              type="button"
-              onClick={() => openModal('buy')}
+            <a
+              href="#modulos"
               className="rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm transition hover:bg-orange-700"
             >
-              Activar ahora
-            </button>
+              Conoce la plataforma
+            </a>
           </div>
         </div>
       </header>
 
       {/* HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-stone-950 via-stone-900 to-orange-950 px-4 py-14 text-white sm:px-6 lg:py-20">
+      <section className="relative overflow-hidden bg-gradient-to-br from-stone-950 via-stone-900 to-orange-950 px-4 py-16 text-white sm:px-6 lg:py-24">
         <div className="pointer-events-none absolute -top-28 -right-28 h-96 w-96 rounded-full bg-orange-500/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-28 -left-28 h-96 w-96 rounded-full bg-amber-500/10 blur-3xl" />
 
-        <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
-          {/* Copy de ventas */}
+        <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 items-center gap-12 lg:grid-cols-12">
+          {/* Copy consultivo */}
           <div className="lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-400/30 bg-orange-500/15 px-3.5 py-1.5 text-xs font-extrabold text-orange-300">
               <Sparkles className="h-3.5 w-3.5" /> {cfg.heroBadge}
             </div>
 
-            <h1 className="mt-5 text-3xl leading-tight font-black tracking-tight sm:text-5xl">
+            <h1 className="mt-6 text-3xl leading-[1.15] font-black tracking-tight sm:text-5xl">
               {cfg.heroTitle}
             </h1>
 
-            <p className="mt-4 text-base leading-relaxed text-stone-300 sm:text-lg">
+            <p className="mt-5 text-base leading-relaxed text-stone-300 sm:text-lg">
               {cfg.heroSubtitle}
             </p>
 
-            {/* Tarjetas métricas rápidas (estilo Datos Medidos) */}
-            <div className="mt-6 grid grid-cols-3 gap-2.5">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center backdrop-blur-xs">
-                <p className="text-xl font-black text-emerald-400">0%</p>
-                <p className="text-[11px] font-semibold text-stone-300">Comisión por venta</p>
+            {/* Tarjetas de valor claro */}
+            <div className="mt-7 grid grid-cols-3 gap-3">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 text-center backdrop-blur-xs">
+                <p className="text-lg font-black text-emerald-400 sm:text-xl">0%</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-stone-300">
+                  Comisiones por pedido
+                </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center backdrop-blur-xs">
-                <p className="text-xl font-black text-orange-400">24h</p>
-                <p className="text-[11px] font-semibold text-stone-300">Listo para vender</p>
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 text-center backdrop-blur-xs">
+                <p className="text-lg font-black text-orange-400 sm:text-xl">100%</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-stone-300">
+                  Control en tu móvil
+                </p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center backdrop-blur-xs">
-                <p className="text-xl font-black text-amber-300">6 en 1</p>
-                <p className="text-[11px] font-semibold text-stone-300">Módulos en vivo</p>
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3.5 text-center backdrop-blur-xs">
+                <p className="text-lg font-black text-amber-300 sm:text-xl">6 en 1</p>
+                <p className="mt-0.5 text-[11px] font-semibold text-stone-300">
+                  Áreas conectadas
+                </p>
               </div>
             </div>
 
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
-              <button
-                type="button"
-                onClick={() => openModal('buy')}
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+              <Link
+                to="/demo?desde=landing"
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-orange-600 px-6 py-4 text-sm font-black text-white shadow-lg shadow-orange-600/30 transition hover:bg-orange-500 active:scale-[0.99]"
               >
-                {cfg.heroCtaText} • {formatCOP(price)}/mes <ArrowRight className="h-4 w-4" />
-              </button>
-              <Link
-                to="/demo"
+                {cfg.heroCtaText} <ArrowRight className="h-4 w-4" />
+              </Link>
+              <button
+                type="button"
+                onClick={() => openModal('contact')}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-6 py-4 text-sm font-extrabold text-white backdrop-blur-sm transition hover:bg-white/20"
               >
-                Probar Demo Real <ExternalLink className="h-4 w-4" />
-              </Link>
+                Hablemos de tu negocio
+              </button>
             </div>
 
-            <p className="mt-4 text-xs font-semibold text-stone-400">
-              ✓ Sin cuenta obligatoria para tus clientes • ✓ App Android APK + iPhone PWA • ✓
-              Pagos vía Wompi, Airtm, Nequi o Bancolombia
+            <p className="mt-5 text-xs font-medium text-stone-400">
+              ✓ Tus clientes piden sin crear cuentas • ✓ Funciona en Android, iPhone y PC • ✓
+              Acompañamiento personalizado
             </p>
           </div>
 
@@ -330,10 +336,10 @@ export function LandingPage() {
                       <div className="absolute inset-0 bg-[radial-gradient(circle_at_70%_30%,rgba(234,88,12,0.45),transparent_60%)]" />
                     </div>
                     <div className="mx-4 -mt-10 rounded-3xl bg-white p-5 text-center shadow-lg ring-1 ring-stone-200/80">
-                      <div className="mx-auto -mt-11 mb-2 flex h-16 w-16 items-center justify-center rounded-2xl border-4 border-white bg-orange-600 text-2xl shadow-md">
-                        🍔
+                      <div className="mx-auto -mt-11 mb-2 flex h-16 w-16 items-center justify-center rounded-2xl border-4 border-white bg-orange-600 text-white shadow-md">
+                        <Store className="h-7 w-7" />
                       </div>
-                      <h3 className="text-lg font-black text-stone-900">Burger & Grill Demo</h3>
+                      <h3 className="text-lg font-black text-stone-900">Mi Negocio Demo</h3>
                       <p className="text-xs text-stone-500">Elige una opción para comenzar</p>
                       <div className="mt-2 flex items-center justify-center gap-2">
                         <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
@@ -382,7 +388,7 @@ export function LandingPage() {
                       <div className="flex items-center justify-between px-4 py-3">
                         <div>
                           <p className="text-[10px] font-bold uppercase text-stone-400">
-                            BURGER & GRILL DEMO • MESA 1
+                            MI NEGOCIO DEMO • MESA 1
                           </p>
                           <p className="text-lg font-black text-stone-900">Pedido ORD-6572</p>
                         </div>
@@ -449,8 +455,8 @@ export function LandingPage() {
                         </span>
                       </div>
                       <div className="mt-2.5 rounded-xl bg-stone-900/70 p-2.5 text-xs">
-                        <p className="font-extrabold">1x Clásica Artesanal (Doble)</p>
-                        <p className="text-[11px] text-orange-300">+ Tocineta, Papas a la francesa</p>
+                        <p className="font-extrabold">1x Plato Especial de la Casa</p>
+                        <p className="text-[11px] text-orange-300">+ Acompañamiento, Bebida</p>
                       </div>
                       <div className="mt-3 grid grid-cols-2 gap-2">
                         <div className="flex items-center justify-center gap-1 rounded-xl bg-blue-600 py-2 text-[11px] font-extrabold">
@@ -469,36 +475,36 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* PERFIL DEL SISTEMA CON BARRAS VISUALES (UX Clara) */}
-      <section className="border-b border-stone-200 bg-white px-4 py-12 sm:px-6">
-        <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-8 md:grid-cols-12">
+      {/* BENEFICIOS Y RENDIMIENTO */}
+      <section className="border-b border-stone-200 bg-white px-4 py-14 sm:px-6">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-10 md:grid-cols-12">
           <div className="md:col-span-6">
             <span className="text-xs font-extrabold uppercase tracking-wider text-orange-600">
-              Diseñado para vender más sin fricción
+              Menú Digital Administrable
             </span>
-            <h2 className="mt-1 text-2xl font-black text-stone-900">
-              Todo claro para ti y para tus clientes
+            <h2 className="mt-1.5 text-2xl font-black tracking-tight text-stone-900">
+              Menos desorden operativo, mejor atención en cada pedido
             </h2>
-            <ul className="mt-4 space-y-2.5 text-sm text-stone-700">
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            <ul className="mt-5 space-y-3 text-sm leading-relaxed text-stone-700">
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>100% administrable:</strong> edita precios, fotos, agotados y horarios en
-                  segundos desde tu celular.
+                  <strong>Actualiza tu carta al instante:</strong> cambia precios, fotos, horarios o
+                  marca productos agotados desde tu celular sin depender de nadie.
                 </span>
               </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>Sin cuenta obligatoria:</strong> tu cliente pide en 3 clics sin bajar
-                  apps ni crear contraseñas.
+                  <strong>Experiencia sin fricciones:</strong> tus clientes ordenan en segundos desde
+                  su navegador o QR sin registros obligatorios.
                 </span>
               </li>
-              <li className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+              <li className="flex items-start gap-2.5">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  <strong>Operación completa:</strong> Mesero, Cocina por Voz, Caja y Repartidor
-                  conectados en vivo.
+                  <strong>Todo tu equipo sincronizado:</strong> Meseros, Cocina, Caja y Repartidores
+                  trabajan sobre la misma información en vivo.
                 </span>
               </li>
             </ul>
@@ -506,16 +512,16 @@ export function LandingPage() {
 
           <div className="rounded-3xl bg-stone-50 p-6 ring-1 ring-stone-200/80 md:col-span-6">
             <p className="mb-4 text-xs font-extrabold uppercase tracking-wider text-stone-500">
-              Rendimiento del sistema en tu restaurante
+              Impacto real en la operación diaria
             </p>
             <div className="space-y-4">
               {[
-                { label: 'Ahorro en comisiones', value: '100% tuyo', pct: '100%' },
-                { label: 'Velocidad de pedido QR/Web', value: '3 clics', pct: '95%' },
-                { label: 'Control desde el celular', value: 'Total', pct: '100%' },
+                { label: 'Claridad al recibir pedidos', value: 'Sin errores', pct: '100%' },
+                { label: 'Agilidad en mesa y domicilio', value: 'En 3 pasos', pct: '95%' },
+                { label: 'Independencia para administrar', value: 'Total', pct: '100%' },
               ].map((bar) => (
                 <div key={bar.label}>
-                  <div className="mb-1 flex justify-between text-xs font-bold">
+                  <div className="mb-1.5 flex justify-between text-xs font-bold">
                     <span className="text-stone-700">{bar.label}</span>
                     <span className="text-orange-600">{bar.value}</span>
                   </div>
@@ -532,57 +538,58 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* MÓDULOS COMPLETOS */}
-      <section id="modulos" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
+      {/* SOLUCIONES POR MÓDULO (enfocadas en problemas que resuelve) */}
+      <section id="modulos" className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:py-20">
         <div className="mx-auto max-w-2xl text-center">
           <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-extrabold text-orange-700">
-            Explicación completa de funciones
+            Soluciones diseñadas para tu día a día
           </span>
           <h2 className="mt-3 text-2xl font-black tracking-tight text-stone-900 sm:text-4xl">
-            Todo lo que incluye tu Menú Digital Administrable
+            Cada parte de tu negocio trabajando en armonía
           </h2>
-          <p className="mt-2 text-sm text-stone-600 sm:text-base">
-            Cada herramienta pensada para que vendas más en mesa, para recoger y a domicilio.
+          <p className="mt-3 text-sm leading-relaxed text-stone-600 sm:text-base">
+            Resuelve los cuellos de botella más comunes en restaurantes, cafeterías, comidas rápidas
+            y negocios gastronómicos.
           </p>
         </div>
 
-        <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {[
             {
               icon: QrCode,
               color: 'bg-orange-100 text-orange-600',
-              title: 'QR por Mesas + Hub de Bienvenida',
-              desc: 'Tus clientes escanean el QR de la mesa, ven el menú, llaman al mesero, piden la cuenta, se conectan al WiFi o te califican en Google Maps.',
+              title: 'Atención ágil en mesas con QR',
+              desc: 'Evita que tus clientes esperen por cartas físicas o por un mesero ocupado. Escanean, ven fotos claras, llaman al mesero o piden la cuenta en un toque.',
             },
             {
               icon: MessageCircle,
               color: 'bg-emerald-100 text-emerald-600',
-              title: 'Pedidos Web + WhatsApp + Tracking',
-              desc: 'Variaciones, tamaños, toppings con límite, cupones de descuento, pantalla de éxito y enlace temporal de seguimiento en vivo + envío a WhatsApp.',
+              title: 'Pedidos claros por Web y WhatsApp',
+              desc: 'Olvídate de descifrar audios o mensajes incompletos. El pedido llega ordenado con tamaños, acompañantes, notas y seguimiento en vivo para el cliente.',
             },
             {
               icon: Mic,
               color: 'bg-blue-100 text-blue-600',
-              title: 'Cocina KDS con Control por Voz',
-              desc: 'Tus cocineros no tocan la pantalla con las manos sucias: dicen "cocina listo mesa 3" y cada usuario personaliza sus propios comandos.',
+              title: 'Cocina ordenada sin tocar pantallas',
+              desc: 'Mantén la higiene y el ritmo en horas pico. Tus cocineros ven las comandas en orden y avanzan los estados usando comandos de voz personalizados.',
             },
             {
               icon: UtensilsCrossed,
               color: 'bg-amber-100 text-amber-700',
-              title: 'Meseros y Caja Sincronizados',
-              desc: 'Mapa de mesas en vivo para tomar pedidos, sumar productos a la cuenta abierta y cobrar en Caja con cálculo automático de devuelta en COP.',
+              title: 'Meseros y Caja siempre cuadrados',
+              desc: 'Evita cuentas olvidadas o errores al sumar. Cada producto agregado en la mesa se sincroniza al instante con Caja, con cálculo automático de devuelta.',
             },
             {
               icon: Truck,
               color: 'bg-purple-100 text-purple-600',
-              title: 'Portal Repartidor + Push Real',
-              desc: 'Notificaciones push con sonido en Android (APK) y iPhone (PWA) para tu equipo y para clientes cuando su pedido cambia de estado.',
+              title: 'Entregas coordinadas y avisos reales',
+              desc: 'Reduce las llamadas preguntando por el pedido. Tu equipo recibe alertas push en Android o iPhone y el cliente sigue el estado desde un enlace temporal.',
             },
             {
               icon: Globe,
               color: 'bg-stone-200 text-stone-800',
-              title: 'Enlace corto o Dominio Propio',
-              desc: 'Tu restaurante obtiene su enlace corto (/tu-negocio) editable o conecta su propio dominio (.com) independiente para posicionarse en Google.',
+              title: 'Imagen propia y cercanía con tus clientes',
+              desc: 'Fortalece tu marca con tu propio enlace o dominio independiente, colores, logo y acceso directo a tus redes sociales y calificación en Google Maps.',
             },
           ].map((feat) => {
             const Icon = feat.icon;
@@ -595,7 +602,7 @@ export function LandingPage() {
                   <Icon className="h-5 w-5" />
                 </div>
                 <h3 className="mt-4 text-base font-extrabold text-stone-900">{feat.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-stone-600">{feat.desc}</p>
+                <p className="mt-2 text-sm leading-relaxed text-stone-600">{feat.desc}</p>
               </div>
             );
           })}
@@ -603,52 +610,59 @@ export function LandingPage() {
       </section>
 
       {/* COMPARATIVA */}
-      <section id="comparativa" className="bg-stone-900 px-4 py-16 text-white sm:px-6">
+      <section id="comparativa" className="bg-stone-900 px-4 py-16 text-white sm:px-6 lg:py-20">
         <div className="mx-auto max-w-4xl">
-          <h2 className="text-center text-2xl font-black sm:text-3xl">
-            ¿Por qué cambiar a {platform.appName}?
-          </h2>
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2">
+          <div className="text-center">
+            <h2 className="text-2xl font-black sm:text-3xl">
+              La diferencia de trabajar con tu propia plataforma
+            </h2>
+            <p className="mt-2 text-sm text-stone-400">
+              Pasa de depender de procesos manuales o intermediarios a tener el control de tu marca.
+            </p>
+          </div>
+          <div className="mt-10 grid grid-cols-1 gap-6 md:grid-cols-2">
             <div className="rounded-3xl border border-white/10 bg-white/5 p-6">
-              <p className="text-sm font-extrabold text-red-400">Apps de domicilios tradicionales</p>
-              <ul className="mt-4 space-y-3 text-sm text-stone-300">
-                <li className="flex items-start gap-2">
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-red-400" /> Te cobran 20% a 30% por cada
-                  pedido.
+              <p className="text-sm font-extrabold text-stone-300">
+                Operación manual o con intermediarios
+              </p>
+              <ul className="mt-4 space-y-3 text-sm text-stone-400">
+                <li className="flex items-start gap-2.5">
+                  <X className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" /> Costos variables por
+                  cada pedido recibido.
                 </li>
-                <li className="flex items-start gap-2">
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-red-400" /> Muestran a tu competencia al
-                  lado de tu menú.
+                <li className="flex items-start gap-2.5">
+                  <X className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" /> Pedidos desordenados por
+                  chat o papel difíciles de seguir.
                 </li>
-                <li className="flex items-start gap-2">
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-red-400" /> No gestionan tus mesas,
-                  cocina por voz ni caja.
+                <li className="flex items-start gap-2.5">
+                  <X className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" /> Mesas, cocina y caja
+                  trabajando desconectados.
                 </li>
-                <li className="flex items-start gap-2">
-                  <X className="mt-0.5 h-4 w-4 shrink-0 text-red-400" /> La base de datos de clientes
-                  no es tuya.
+                <li className="flex items-start gap-2.5">
+                  <X className="mt-0.5 h-4 w-4 shrink-0 text-stone-500" /> Poca visibilidad de tus
+                  clientes recurrentes.
                 </li>
               </ul>
             </div>
 
             <div className="rounded-3xl border-2 border-orange-500 bg-gradient-to-br from-orange-950/60 to-stone-900 p-6">
-              <p className="text-sm font-extrabold text-orange-400">{platform.appName}</p>
+              <p className="text-sm font-extrabold text-orange-400">Con {platform.appName}</p>
               <ul className="mt-4 space-y-3 text-sm text-stone-100">
-                <li className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> 0% comisiones por
-                  pedido. Todo lo que vendes es tuyo.
+                <li className="flex items-start gap-2.5">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> Tarifa mensual fija
+                  y transparente, sin comisiones por venta.
                 </li>
-                <li className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> Tu propia marca,
-                  colores, logo y dominio o enlace corto.
+                <li className="flex items-start gap-2.5">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> Tu propia identidad,
+                  colores, logo y enlace o dominio independiente.
                 </li>
-                <li className="flex items-start gap-2">
+                <li className="flex items-start gap-2.5">
                   <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> Mesas QR, Cocina por
-                  Voz, Meseros, Caja y Repartidores incluidos.
+                  Voz, Meseros, Caja y Repartidores integrados.
                 </li>
-                <li className="flex items-start gap-2">
-                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> Notificaciones Push
-                  propias para clientes y personal.
+                <li className="flex items-start gap-2.5">
+                  <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" /> Relación directa y
+                  cercana con tu propia comunidad de clientes.
                 </li>
               </ul>
             </div>
@@ -656,19 +670,19 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* PRECIO Y MÉTODOS DE PAGO */}
-      <section id="precio" className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
+      {/* PRECIO TRANSPARENTE */}
+      <section id="precio" className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:py-20">
         <div className="overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-stone-200">
-          <div className="bg-orange-600 px-6 py-4 text-center text-xs font-extrabold uppercase tracking-wider text-white">
-            Plan Único Todo Incluido • Sin permanencia ni comisiones por venta
+          <div className="bg-stone-900 px-6 py-4 text-center text-xs font-extrabold uppercase tracking-wider text-orange-400">
+            Inversión clara y transparente • Todo incluido
           </div>
           <div className="grid grid-cols-1 gap-8 p-6 sm:p-10 md:grid-cols-12 md:items-center">
             <div className="md:col-span-7">
-              <h2 className="text-2xl font-black text-stone-900">Plan Restaurante Completo</h2>
-              <p className="mt-1 text-sm text-stone-500">
-                Todo el sistema listo para operar desde el día 1.
+              <h2 className="text-2xl font-black text-stone-900">Plan Negocio Completo</h2>
+              <p className="mt-1.5 text-sm text-stone-500">
+                Una sola suscripción mensual con todas las herramientas y acompañamiento inicial.
               </p>
-              <div className="mt-4 flex items-baseline gap-2">
+              <div className="mt-5 flex items-baseline gap-2">
                 <span className="text-4xl font-black text-stone-900">{formatCOP(price)}</span>
                 <span className="text-sm font-bold text-stone-500">COP / mes</span>
               </div>
@@ -676,13 +690,13 @@ export function LandingPage() {
               <ul className="mt-6 grid grid-cols-1 gap-2.5 text-sm text-stone-700 sm:grid-cols-2">
                 {[
                   'Menú Digital administrable',
-                  'QR por cada mesa',
+                  'QR ilimitados por mesa',
                   'Pedidos web y WhatsApp',
                   'Cocina KDS con Voz',
-                  'App Meseros, Caja y Reparto',
+                  'Meseros, Caja y Reparto',
                   'App Android + iPhone PWA',
-                  'Notificaciones Push ilimitadas',
-                  'Soporte y puesta en marcha',
+                  'Notificaciones Push reales',
+                  'Soporte en el arranque',
                 ].map((item) => (
                   <li key={item} className="flex items-center gap-2">
                     <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
@@ -712,24 +726,18 @@ export function LandingPage() {
                 onClick={() => openModal('buy')}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-orange-700"
               >
-                Comprar / Activar en línea <ArrowRight className="h-4 w-4" />
+                Comenzar con mi negocio <ArrowRight className="h-4 w-4" />
               </button>
               <button
                 type="button"
                 onClick={() => openModal('contact')}
                 className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-500"
               >
-                <MessageCircle className="h-4 w-4" /> Quiero que me contacten
+                <MessageCircle className="h-4 w-4" /> Hablemos de tu negocio
               </button>
-              <Link
-                to="/demo"
-                className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-white py-3 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100"
-              >
-                Probar Demo en vivo antes de comprar
-              </Link>
-              <p className="text-center text-[11px] text-stone-400">
+              <p className="pt-1 text-center text-[11px] text-stone-400">
                 <ShieldCheck className="mr-1 inline h-3.5 w-3.5" />
-                Sin cuenta obligatoria • Activación rápida
+                Sin contratos de permanencia • Resuelve dudas antes de activar
               </p>
             </div>
           </div>
@@ -744,20 +752,20 @@ export function LandingPage() {
         <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {[
             {
-              q: '¿Necesito comprar computadores o equipos caros?',
-              a: 'No. Funciona desde cualquier celular Android, iPhone, tablet o computador con internet.',
+              q: '¿Necesito comprar computadores o equipos especiales?',
+              a: 'No. Funciona desde cualquier celular Android, iPhone, tablet o computador con conexión a internet.',
             },
             {
-              q: '¿Cobran comisión por cada pedido?',
-              a: 'Cero comisiones. Pagas solo tu mensualidad fija de ' + formatCOP(price) + ' COP.',
+              q: '¿Hay comisiones adicionales por cada venta?',
+              a: 'No cobramos comisiones por pedido. La mensualidad fija de ' + formatCOP(price) + ' COP cubre el uso completo.',
             },
             {
-              q: '¿Cómo puedo pagar mi mensualidad?',
-              a: 'Puedes pagar por Wompi (Nequi, Bancolombia, Davivienda, PSE, tarjetas), transferencia directa o Airtm.',
+              q: '¿Qué medios de pago aceptan para la suscripción?',
+              a: 'Puedes pagar mediante Wompi (Nequi, Bancolombia, Davivienda, PSE o tarjetas), transferencia bancaria directa o Airtm.',
             },
             {
-              q: '¿Puedo tener mi propio dominio (.com)?',
-              a: 'Sí. Arrancas con tu enlace corto (/tu-negocio) y cuando quieras conectas tu propio dominio independiente.',
+              q: '¿Puedo usar el dominio propio de mi negocio?',
+              a: 'Sí. Empiezas con un enlace corto (/tu-negocio) y puedes conectar tu propio dominio independiente cuando lo desees.',
             },
           ].map((item) => (
             <div key={item.q} className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-200/80">
@@ -771,10 +779,10 @@ export function LandingPage() {
       {/* FOOTER */}
       <footer className="border-t border-stone-200 bg-white px-4 py-8 text-xs text-stone-500 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4">
-          <span className="font-bold text-stone-700">{platform.appName} • Plataforma SaaS</span>
+          <span className="font-bold text-stone-700">{platform.appName} • Tecnología para tu negocio</span>
           <div className="flex flex-wrap items-center gap-4">
-            <Link to="/demo" className="hover:text-orange-600">
-              Demo en vivo
+            <Link to="/demo?desde=landing" className="hover:text-orange-600">
+              Explorar demostración
             </Link>
             <Link to="/descargar" className="hover:text-orange-600">
               Descargar App
@@ -786,33 +794,33 @@ export function LandingPage() {
         </div>
       </footer>
 
-      {/* Botón flotante de WhatsApp */}
+      {/* Botón flotante cercano */}
       <a
         href={buildSalesWaUrl()}
         target="_blank"
         rel="noreferrer"
-        onClick={() => trackPixelEvent('Lead', { content_name: 'WhatsApp Flotante' })}
+        onClick={() => trackPixelEvent('Lead', { content_name: 'Boton Ayuda WhatsApp' })}
         className="fixed right-5 bottom-5 z-40 inline-flex items-center gap-2 rounded-full bg-emerald-600 px-4 py-3 text-xs font-extrabold text-white shadow-xl transition hover:scale-105 hover:bg-emerald-500"
       >
-        <MessageCircle className="h-4 w-4" /> WhatsApp Ventas
+        <MessageCircle className="h-4 w-4" /> ¿Cómo podemos ayudarte?
       </a>
 
-      {/* Modal de Compra / Contacto en 3 Pasos (Sin cuenta obligatoria, sin desplegables) */}
+      {/* Modal de Activación / Contacto en 3 Pasos */}
       {modalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
           <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                  Sin cuenta obligatoria
+                  Atención personalizada
                 </span>
                 <h3 className="mt-1 text-lg font-black text-stone-900">
                   {modalMode === 'buy'
                     ? `Activar ${platform.appName}`
-                    : 'Solicitar contacto / asesoría'}
+                    : 'Hablemos de tu negocio'}
                 </h3>
                 <p className="text-xs text-stone-500">
-                  Plan mensual {formatCOP(price)} COP • 0% comisiones
+                  Plan mensual {formatCOP(price)} COP • Sin permanencia
                 </p>
               </div>
               <button
@@ -829,10 +837,11 @@ export function LandingPage() {
                 <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
                 <div>
                   <p className="text-base font-extrabold text-stone-900">
-                    ¡Paso 3: Completa tu activación!
+                    ¡Gracias, ya registramos tu solicitud!
                   </p>
                   <p className="mt-1 text-xs text-stone-500">
-                    Registramos a <strong>{leadForm.businessName}</strong>. Usa el medio elegido:
+                    Para <strong>{leadForm.businessName}</strong>, puedes continuar con el medio
+                    que prefieras:
                   </p>
                 </div>
 
@@ -863,13 +872,13 @@ export function LandingPage() {
 
                 <a
                   href={buildSalesWaUrl(
-                    `Hola! Quiero activar ${platform.appName} (${formatCOP(price)}/mes) para "${leadForm.businessName}" (${leadForm.city || 'Colombia'}). Medio elegido: ${payChoice.toUpperCase()}. Mi WhatsApp: ${leadForm.phone}.`,
+                    `Hola! Acabo de dejar mis datos para "${leadForm.businessName}" (${leadForm.city || 'Colombia'}). Medio de interés: ${payChoice.toUpperCase()}. Mi WhatsApp: ${leadForm.phone}.`,
                   )}
                   target="_blank"
                   rel="noreferrer"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-500"
                 >
-                  <MessageCircle className="h-4 w-4" /> Enviar comprobante / Activar por WhatsApp
+                  <MessageCircle className="h-4 w-4" /> Continuar por WhatsApp
                 </a>
               </div>
             ) : (
@@ -879,7 +888,7 @@ export function LandingPage() {
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
                       1
                     </span>
-                    Datos de tu restaurante
+                    Cuéntanos sobre tu negocio
                   </p>
                   <div className="space-y-2.5">
                     <input
@@ -887,7 +896,7 @@ export function LandingPage() {
                       required
                       value={leadForm.businessName}
                       onChange={(e) => setLeadForm({ ...leadForm, businessName: e.target.value })}
-                      placeholder="Nombre de tu restaurante / negocio *"
+                      placeholder="Nombre de tu negocio *"
                       className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
                     />
                     <div className="grid grid-cols-2 gap-2">
@@ -915,7 +924,7 @@ export function LandingPage() {
                     <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
                       2
                     </span>
-                    Elige cómo quieres pagar o activar
+                    ¿Cómo prefieres continuar?
                   </p>
                   <div className="grid grid-cols-2 gap-2 text-xs">
                     {cfg.enableWompi && (
@@ -976,9 +985,9 @@ export function LandingPage() {
                             : 'border-stone-200 text-stone-700'
                         }`}
                       >
-                        💬 WhatsApp
+                        💬 Asesoría
                         <span className="block text-[10px] font-normal text-stone-500">
-                          Asesoría primero
+                          Resolver dudas primero
                         </span>
                       </button>
                     )}
@@ -997,9 +1006,7 @@ export function LandingPage() {
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-stone-800 disabled:opacity-60"
                 >
                   <Smartphone className="h-4 w-4" />
-                  {submitting
-                    ? 'Procesando...'
-                    : `Continuar (${formatCOP(price)}/mes)`}
+                  {submitting ? 'Enviando...' : 'Continuar'}
                 </button>
               </form>
             )}

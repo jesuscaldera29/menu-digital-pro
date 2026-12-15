@@ -580,11 +580,11 @@ publicRoutes.get('/platform', async (c) => {
   }
 
   const defaultLanding = {
-    heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
-    heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+    heroBadge: 'Menú Digital Administrable • Gestión en tiempo real',
+    heroTitle: 'Simplifica tu negocio. Mejora la experiencia de tus clientes.',
     heroSubtitle:
-      'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
-    heroCtaText: 'Activar mi Menú Digital',
+      'Organiza tus pedidos, mejora la atención de tus clientes y administra tu negocio desde una sola plataforma, estés donde estés.',
+    heroCtaText: 'Explorar demostración',
     wompiUrl: '',
     airtmInfo: '',
     transferBankInfo: 'Nequi / Bancolombia / Davivienda',

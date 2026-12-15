@@ -2,6 +2,7 @@ import { Bell, Check, CheckCircle2, ChefHat, Clock, Copy, MessageCircle, Package
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { BackButton } from '../components/BackButton';
+import { DemoSalesBar } from '../components/DemoSalesBar';
 import { EpicLoader } from '../components/EpicLoader';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch } from '../lib/api';
@@ -129,8 +130,9 @@ export function TrackingPage() {
   }
 
   return (
-    <div className="min-h-screen bg-stone-100 px-4 py-6 pb-20 sm:px-6 sm:py-10">
-      <div className="mx-auto max-w-4xl space-y-5">
+    <div className="min-h-screen bg-stone-100 pb-20">
+      <DemoSalesBar />
+      <div className="mx-auto max-w-4xl space-y-5 px-4 pt-6 sm:px-6 sm:pt-10">
         {/* Encabezado principal */}
         <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-stone-200/80">
           {(justCreated || order.status === 'recibido') && (

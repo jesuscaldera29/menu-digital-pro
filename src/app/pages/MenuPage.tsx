@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CartDrawer } from '../components/CartDrawer';
 import { CustomerPushPrompt } from '../components/CustomerPushPrompt';
+import { DemoSalesBar } from '../components/DemoSalesBar';
 import { EpicLoader } from '../components/EpicLoader';
 import { ProductModal } from '../components/ProductModal';
 import { WelcomeHub } from '../components/WelcomeHub';
@@ -91,16 +92,20 @@ export function MenuPage() {
 
   if (showHub) {
     return (
-      <WelcomeHub
-        tenant={tenant}
-        tableNumber={tableNumber}
-        onEnterMenu={() => setHubDismissed(true)}
-      />
+      <>
+        <DemoSalesBar />
+        <WelcomeHub
+          tenant={tenant}
+          tableNumber={tableNumber}
+          onEnterMenu={() => setHubDismissed(true)}
+        />
+      </>
     );
   }
 
   return (
     <div className="min-h-screen bg-stone-50 pb-28">
+      <DemoSalesBar />
       {/* Header / Banner */}
       <header className="relative bg-white shadow-xs">
         <div
