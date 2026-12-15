@@ -96,6 +96,14 @@ export function setLastLoginEmail(email: string) {
 
 export async function logoutStaffSession(): Promise<void> {
   try {
+    const fcmEndpoint = localStorage.getItem('mdp_fcm_endpoint');
+    if (fcmEndpoint) {
+      await apiFetch('/api/push/unsubscribe', {
+        method: 'POST',
+        body: JSON.stringify({ endpoint: fcmEndpoint, role: 'admin' }),
+      }).catch(() => {});
+      localStorage.removeItem('mdp_fcm_endpoint');
+    }
     if ('serviceWorker' in navigator && 'PushManager' in window) {
       const reg = await navigator.serviceWorker.ready;
       const sub = await reg.pushManager.getSubscription();

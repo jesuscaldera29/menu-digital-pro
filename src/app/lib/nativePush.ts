@@ -1,6 +1,9 @@
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { getStoredToken } from './api';
 import { playNewOrderAlert } from './sounds';
+
+let fcmListenersAttached = false;
 
 declare global {
   interface Window {
@@ -61,41 +64,45 @@ export async function initNativePushIfAvailable(): Promise<boolean> {
 
     if (perm.receive !== 'granted') return false;
 
-    PushNotifications.addListener('registration', async (token) => {
-      try {
-        const endpoint = `fcm:${token.value}`;
-        localStorage.setItem('mdp_fcm_endpoint', endpoint);
-        const authToken = localStorage.getItem('mdp_token');
-        const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if (authToken) headers.Authorization = `Bearer ${authToken}`;
-        await fetch('/api/push/subscribe', {
-          method: 'POST',
-          headers,
-          body: JSON.stringify({
-            role: authToken ? 'admin' : 'customer',
-            subscription: {
-              endpoint,
-              keys: { p256dh: 'fcm', auth: 'fcm' },
-            },
-          }),
-        });
-      } catch {
-        // ignore network errors during background registration
-      }
-    });
+    if (!fcmListenersAttached) {
+      fcmListenersAttached = true;
+
+      PushNotifications.addListener('registration', async (token) => {
+        try {
+          const endpoint = `fcm:${token.value}`;
+          localStorage.setItem('mdp_fcm_endpoint', endpoint);
+          const authToken = getStoredToken();
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+          if (authToken) headers.Authorization = `Bearer ${authToken}`;
+          await fetch('/api/push/subscribe', {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              role: authToken ? 'admin' : 'customer',
+              subscription: {
+                endpoint,
+                keys: { p256dh: 'fcm', auth: 'fcm' },
+              },
+            }),
+          });
+        } catch {
+          // ignore network errors during background registration
+        }
+      });
+
+      PushNotifications.addListener('pushNotificationReceived', () => {
+        playNewOrderAlert();
+      });
+
+      PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
+        const url = (action.notification.data as { url?: string } | undefined)?.url;
+        if (url && typeof window !== 'undefined') {
+          window.location.href = url;
+        }
+      });
+    }
 
     await PushNotifications.register();
-
-    PushNotifications.addListener('pushNotificationReceived', () => {
-      playNewOrderAlert();
-    });
-
-    PushNotifications.addListener('pushNotificationActionPerformed', (action) => {
-      const url = (action.notification.data as { url?: string } | undefined)?.url;
-      if (url && typeof window !== 'undefined') {
-        window.location.href = url;
-      }
-    });
 
     return true;
   } catch {

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "216147037781",
+    "project_id": "menudigitalpro-6094d",
+    "storage_bucket": "menudigitalpro-6094d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:216147037781:android:fffc84ee5da9ea5c744edc",
+        "android_client_info": {
+          "package_name": "com.menudigitalpro.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD8rPz2ZbN7J8TyhT8-lLseoGzPMyOFg3g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
