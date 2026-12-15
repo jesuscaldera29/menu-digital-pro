@@ -167,6 +167,8 @@ export const products = sqliteTable(
     compareAtPrice: integer('compare_at_price'),
     imageUrl: text('image_url').default(''),
     r2Key: text('r2_key'),
+    mediaJson: text('media_json').notNull().default('[]'),
+    mediaEffect: text('media_effect').notNull().default('orbital'),
     isAvailable: integer('is_available', { mode: 'boolean' }).notNull().default(true),
     isFeatured: integer('is_featured', { mode: 'boolean' }).notNull().default(false),
     sortOrder: integer('sort_order').notNull().default(0),

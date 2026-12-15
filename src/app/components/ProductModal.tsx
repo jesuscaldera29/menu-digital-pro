@@ -2,6 +2,7 @@ import { Minus, Plus, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { formatCOP } from '../lib/format';
 import type { ExtraOption, Product, ProductVariant } from '../types';
+import { ProductMediaViewer } from './ProductMediaViewer';
 
 interface Props {
   product: Product;
@@ -72,17 +73,14 @@ export function ProductModal({ product, themeColor, onClose, onAdd }: Props) {
         </button>
 
         <div className="overflow-y-auto">
-          {product.imageUrl ? (
-            <img
-              src={product.imageUrl}
+          <div className="p-3 pb-0">
+            <ProductMediaViewer
+              media={product.media}
+              fallbackImage={product.imageUrl}
               alt={product.name}
-              className="h-56 w-full object-cover"
+              effect={product.mediaEffect || 'orbital'}
             />
-          ) : (
-            <div className="flex h-36 w-full items-center justify-center bg-stone-100 text-stone-400">
-              Sin imagen
-            </div>
-          )}
+          </div>
 
           <div className="space-y-5 p-5">
             <div>

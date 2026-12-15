@@ -84,3 +84,43 @@
 .animate-shimmer {
   animation: shimmerBar 1.5s ease-in-out infinite;
 }
+
+@keyframes camOrbital3d {
+  0% {
+    transform: perspective(900px) scale(1.04) rotateY(-5deg) rotateX(2deg) translate3d(0, 0, 0);
+  }
+  50% {
+    transform: perspective(900px) scale(1.11) rotateY(5deg) rotateX(-2deg) translate3d(-2%, -1%, 0);
+  }
+  100% {
+    transform: perspective(900px) scale(1.04) rotateY(-5deg) rotateX(2deg) translate3d(0, 0, 0);
+  }
+}
+
+@keyframes camSpin360 {
+  0% {
+    transform: perspective(900px) scale(1.08) rotateY(-18deg) rotateX(3deg);
+  }
+  25% {
+    transform: perspective(900px) scale(1.12) rotateY(0deg) rotateX(0deg);
+  }
+  50% {
+    transform: perspective(900px) scale(1.08) rotateY(18deg) rotateX(-3deg);
+  }
+  75% {
+    transform: perspective(900px) scale(1.12) rotateY(0deg) rotateX(0deg);
+  }
+  100% {
+    transform: perspective(900px) scale(1.08) rotateY(-18deg) rotateX(3deg);
+  }
+}
+
+.md-cam-orbital {
+  animation: camOrbital3d 9s ease-in-out infinite;
+  transform-style: preserve-3d;
+}
+
+.md-cam-spin360 {
+  animation: camSpin360 7s ease-in-out infinite;
+  transform-style: preserve-3d;
+}

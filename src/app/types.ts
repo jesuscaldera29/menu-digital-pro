@@ -24,6 +24,14 @@ export interface ProductVariant {
   isAvailable: boolean;
 }
 
+export interface ProductMediaItem {
+  type: 'image' | 'video';
+  url: string;
+  r2Key?: string;
+}
+
+export type MediaEffect = 'orbital' | 'spin360' | 'none';
+
 export interface Product {
   id: string;
   categoryId: string;
@@ -34,6 +42,8 @@ export interface Product {
   compareAtPrice: number | null;
   imageUrl: string;
   r2Key?: string | null;
+  media?: ProductMediaItem[];
+  mediaEffect?: MediaEffect;
   isAvailable: boolean;
   isFeatured: boolean;
   sortOrder: number;

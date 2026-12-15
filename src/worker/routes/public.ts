@@ -168,11 +168,20 @@ publicRoutes.get('/menu', async (c) => {
     extraGroupsByProduct.set(link.productId, list);
   }
 
-  const enrichedProducts = prods.map((p) => ({
-    ...p,
-    variants: variantsByProduct.get(p.id) ?? [],
-    extraGroups: (extraGroupsByProduct.get(p.id) ?? []).filter(Boolean),
-  }));
+  const enrichedProducts = prods.map((p) => {
+    let media: Array<{ type: 'image' | 'video'; url: string; r2Key?: string }> = [];
+    try {
+      const parsed = JSON.parse(p.mediaJson || '[]');
+      if (Array.isArray(parsed)) media = parsed;
+    } catch { /* ignore */ }
+    return {
+      ...p,
+      media,
+      mediaEffect: (p.mediaEffect as 'orbital' | 'spin360' | 'none') || 'orbital',
+      variants: variantsByProduct.get(p.id) ?? [],
+      extraGroups: (extraGroupsByProduct.get(p.id) ?? []).filter(Boolean),
+    };
+  });
 
   return c.json({
     tenant: {

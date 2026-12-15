@@ -764,11 +764,20 @@ adminRoutes.get('/catalog', requireAdmin, async (c) => {
 
   return c.json({
     categories: cats,
-    products: prods.map((p) => ({
-      ...p,
-      variants: variants.filter((v) => v.productId === p.id),
-      extraGroupIds: prodLinks.filter((l) => l.productId === p.id).map((l) => l.groupId),
-    })),
+    products: prods.map((p) => {
+      let media: Array<{ type: 'image' | 'video'; url: string; r2Key?: string }> = [];
+      try {
+        const parsed = JSON.parse(p.mediaJson || '[]');
+        if (Array.isArray(parsed)) media = parsed;
+      } catch { /* ignore */ }
+      return {
+        ...p,
+        media,
+        mediaEffect: (p.mediaEffect as 'orbital' | 'spin360' | 'none') || 'orbital',
+        variants: variants.filter((v) => v.productId === p.id),
+        extraGroupIds: prodLinks.filter((l) => l.productId === p.id).map((l) => l.groupId),
+      };
+    }),
     extraGroups: groups.map((g) => ({
       ...g,
       extras: allExtras.filter((e) => e.groupId === g.id),
@@ -847,6 +856,16 @@ adminRoutes.post('/products', requireAdmin, async (c) => {
   const id = crypto.randomUUID();
   const slug = parsed.data.slug ? slugify(parsed.data.slug) : `${slugify(parsed.data.name)}-${id.slice(0, 4)}`;
 
+  const sanitizedMedia = (parsed.data.media || []).map((m) => ({
+    type: m.type,
+    url: m.url,
+    ...(m.r2Key && m.r2Key.startsWith(`${tenantId}/`) ? { r2Key: m.r2Key } : {}),
+  }));
+  const primaryImage =
+    parsed.data.imageUrl ||
+    sanitizedMedia.find((m) => m.type === 'image')?.url ||
+    '';
+
   await db.insert(products).values({
     id,
     tenantId,
@@ -856,11 +875,13 @@ adminRoutes.post('/products', requireAdmin, async (c) => {
     description: parsed.data.description,
     basePrice: parsed.data.basePrice,
     compareAtPrice: parsed.data.compareAtPrice ?? null,
-    imageUrl: parsed.data.imageUrl,
+    imageUrl: primaryImage,
     r2Key:
       parsed.data.r2Key && parsed.data.r2Key.startsWith(`${tenantId}/`)
         ? parsed.data.r2Key
         : null,
+    mediaJson: JSON.stringify(sanitizedMedia),
+    mediaEffect: parsed.data.mediaEffect || 'orbital',
     isAvailable: parsed.data.isAvailable,
     isFeatured: parsed.data.isFeatured,
     sortOrder: parsed.data.sortOrder,
@@ -918,7 +939,7 @@ adminRoutes.patch('/products/:id', requireAdmin, async (c) => {
     .get();
   if (!existing) return c.json({ error: 'Producto no encontrado' }, 404);
 
-  const { variants, extraGroupIds, ...productFields } = parsed.data;
+  const { variants, extraGroupIds, media, ...productFields } = parsed.data;
   if (productFields.categoryId) {
     const validCat = await db
       .select({ id: categories.id })
@@ -930,10 +951,23 @@ adminRoutes.patch('/products/:id', requireAdmin, async (c) => {
   if (productFields.r2Key !== undefined && productFields.r2Key !== null && !productFields.r2Key.startsWith(`${tenantId}/`)) {
     delete productFields.r2Key;
   }
-  if (Object.keys(productFields).length) {
+  const updateData: Record<string, unknown> = { ...productFields };
+  if (media !== undefined) {
+    const sanitizedMedia = media.map((m) => ({
+      type: m.type,
+      url: m.url,
+      ...(m.r2Key && m.r2Key.startsWith(`${tenantId}/`) ? { r2Key: m.r2Key } : {}),
+    }));
+    updateData.mediaJson = JSON.stringify(sanitizedMedia);
+    if (!updateData.imageUrl) {
+      const firstImg = sanitizedMedia.find((m) => m.type === 'image')?.url;
+      if (firstImg) updateData.imageUrl = firstImg;
+    }
+  }
+  if (Object.keys(updateData).length) {
     await db
       .update(products)
-      .set({ ...productFields, updatedAt: new Date().toISOString() })
+      .set({ ...updateData, updatedAt: new Date().toISOString() })
       .where(eq(products.id, id));
   }
 
@@ -1184,11 +1218,13 @@ adminRoutes.post('/upload', requireAdmin, async (c) => {
     return c.json({ error: 'Archivo requerido (campo "file")' }, 400);
   }
 
-  if (file.size > 5 * 1024 * 1024) {
-    return c.json({ error: 'La imagen supera el límite de 5 MB' }, 400);
+  const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
+  const isVideo = ext === 'mp4' || ext === 'webm';
+  const maxBytes = isVideo ? 15 * 1024 * 1024 : 5 * 1024 * 1024;
+  if (file.size > maxBytes) {
+    return c.json({ error: isVideo ? 'El video supera el límite de 15 MB' : 'La imagen supera el límite de 5 MB' }, 400);
   }
 
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'webp';
   const extMimeMap: Record<string, string> = {
     jpg: 'image/jpeg',
     jpeg: 'image/jpeg',
@@ -1196,6 +1232,8 @@ adminRoutes.post('/upload', requireAdmin, async (c) => {
     webp: 'image/webp',
     avif: 'image/avif',
     gif: 'image/gif',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
   };
   const safeExt = extMimeMap[ext] ? ext : 'webp';
   const key = `${tenantId}/${crypto.randomUUID()}.${safeExt}`;

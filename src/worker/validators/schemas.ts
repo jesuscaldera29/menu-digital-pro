@@ -54,6 +54,25 @@ export const productSchema = z.object({
   compareAtPrice: z.number().int().min(0).nullable().optional(),
   imageUrl: z.string().optional().default(''),
   r2Key: z.string().nullable().optional(),
+  media: z
+    .array(
+      z.object({
+        type: z.enum(['image', 'video']),
+        url: z
+          .string()
+          .min(1)
+          .max(600)
+          .refine(
+            (v) => v.startsWith('/media/') || v.startsWith('https://') || v.startsWith('http://'),
+            'URL de archivo inválida',
+          ),
+        r2Key: z.string().max(200).optional(),
+      }),
+    )
+    .max(20)
+    .optional()
+    .default([]),
+  mediaEffect: z.enum(['orbital', 'spin360', 'none']).optional().default('orbital'),
   isAvailable: z.boolean().optional().default(true),
   isFeatured: z.boolean().optional().default(false),
   sortOrder: z.number().int().optional().default(0),

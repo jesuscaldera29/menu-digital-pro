@@ -5,6 +5,7 @@ import { CartDrawer } from '../components/CartDrawer';
 import { CustomerPushPrompt } from '../components/CustomerPushPrompt';
 import { DemoSalesBar } from '../components/DemoSalesBar';
 import { EpicLoader } from '../components/EpicLoader';
+import { ProductMediaViewer } from '../components/ProductMediaViewer';
 import { ProductModal } from '../components/ProductModal';
 import { WelcomeHub } from '../components/WelcomeHub';
 import { useCart } from '../hooks/useCart';
@@ -265,13 +266,14 @@ export function MenuPage() {
                     onClick={() => setSelectedProduct(p)}
                     className="w-40 shrink-0 overflow-hidden rounded-2xl bg-white text-left shadow-xs ring-1 ring-stone-100 transition hover:shadow-md"
                   >
-                    {p.imageUrl ? (
-                      <img src={p.imageUrl} alt={p.name} className="h-24 w-full object-cover" />
-                    ) : (
-                      <div className="flex h-24 w-full items-center justify-center bg-stone-100 text-xs text-stone-400">
-                        Sin foto
-                      </div>
-                    )}
+                    <ProductMediaViewer
+                      media={p.media}
+                      fallbackImage={p.imageUrl}
+                      alt={p.name}
+                      effect={p.mediaEffect || 'orbital'}
+                      compact
+                      className="h-24 w-full"
+                    />
                     <div className="p-2.5">
                       <p className="truncate text-xs font-bold text-stone-900">{p.name}</p>
                       <p style={{ color: themeColor }} className="mt-0.5 text-xs font-extrabold">
@@ -325,18 +327,14 @@ export function MenuPage() {
                             }`}
                           >
                             <div className="relative h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-stone-100">
-                              {product.imageUrl ? (
-                                <img
-                                  src={product.imageUrl}
-                                  alt={product.name}
-                                  loading="lazy"
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full items-center justify-center text-xs text-stone-400">
-                                  Sin foto
-                                </div>
-                              )}
+                              <ProductMediaViewer
+                                media={product.media}
+                                fallbackImage={product.imageUrl}
+                                alt={product.name}
+                                effect={product.mediaEffect || 'orbital'}
+                                compact
+                                className="h-full w-full"
+                              />
                               {!product.isAvailable && (
                                 <span className="absolute inset-x-0 bottom-0 bg-black/75 py-0.5 text-center text-[10px] font-bold uppercase text-white">
                                   Agotado

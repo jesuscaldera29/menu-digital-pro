@@ -1,8 +1,8 @@
-import { Download, Edit3, FileSpreadsheet, Layers, Plus, Trash2, Upload, X } from 'lucide-react';
+import { Download, Edit3, FileSpreadsheet, Film, ImagePlus, Layers, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
-import type { Category, ExtraGroup, Product } from '../../types';
+import type { Category, ExtraGroup, MediaEffect, Product, ProductMediaItem } from '../../types';
 
 interface VariantDraft {
   id?: string;
@@ -38,10 +38,25 @@ export function AdminCatalogPage() {
     description: '',
     imageUrl: '',
     r2Key: '',
+    media: [] as ProductMediaItem[],
+    mediaEffect: 'orbital' as MediaEffect,
     variants: [] as VariantDraft[],
     extraGroupIds: [] as string[],
   });
+  const [newMediaUrl, setNewMediaUrl] = useState('');
+  const [newMediaType, setNewMediaType] = useState<'image' | 'video'>('image');
   const [uploading, setUploading] = useState(false);
+
+  // Mini modal para crear grupo de acompañantes sin salir de Agregar Producto
+  const [showInlineExtraModal, setShowInlineExtraModal] = useState(false);
+  const [savingInlineExtra, setSavingInlineExtra] = useState(false);
+  const [inlineGroupForm, setInlineGroupForm] = useState({
+    name: '',
+    minSelect: '0',
+    maxSelect: '',
+    isRequired: false,
+    extras: [{ name: '', price: '0' }] as ExtraDraft[],
+  });
 
   // Grupo de acompañantes / extras (Crear / Editar)
   const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
@@ -82,14 +97,23 @@ export function AdminCatalogPage() {
       description: '',
       imageUrl: '',
       r2Key: '',
+      media: [],
+      mediaEffect: 'orbital',
       variants: [],
       extraGroupIds: [],
     });
+    setNewMediaUrl('');
   }
 
   function startEditProduct(p: Product) {
     setEditingProdId(p.id);
     setTab('products');
+    const existingMedia: ProductMediaItem[] =
+      p.media && p.media.length > 0
+        ? p.media
+        : p.imageUrl
+          ? [{ type: 'image', url: p.imageUrl, ...(p.r2Key ? { r2Key: p.r2Key } : {}) }]
+          : [];
     setProdForm({
       name: p.name,
       categoryId: p.categoryId,
@@ -98,6 +122,8 @@ export function AdminCatalogPage() {
       description: p.description || '',
       imageUrl: p.imageUrl || '',
       r2Key: p.r2Key || '',
+      media: existingMedia,
+      mediaEffect: p.mediaEffect || 'orbital',
       variants: p.variants.map((v) => ({
         id: v.id,
         name: v.name,
@@ -139,20 +165,125 @@ export function AdminCatalogPage() {
     loadCatalog();
   }
 
+  function detectMediaType(url: string, fallback: 'image' | 'video'): 'image' | 'video' {
+    const lower = url.toLowerCase();
+    if (
+      lower.includes('.mp4') ||
+      lower.includes('.webm') ||
+      lower.includes('youtube.com') ||
+      lower.includes('youtu.be') ||
+      lower.includes('vimeo.com')
+    ) {
+      return 'video';
+    }
+    return fallback;
+  }
+
+  function addMediaUrlToProduct() {
+    const clean = newMediaUrl.trim();
+    if (!clean) return;
+    const type = detectMediaType(clean, newMediaType);
+    setProdForm((f) => {
+      const nextMedia = [...f.media, { type, url: clean }];
+      return {
+        ...f,
+        media: nextMedia,
+        imageUrl: !f.imageUrl && type === 'image' ? clean : f.imageUrl,
+      };
+    });
+    setNewMediaUrl('');
+  }
+
   async function handleUploadImage(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (!files.length) return;
     setUploading(true);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await apiFetch<{ url: string; key: string }>('/api/admin/upload', {
-        method: 'POST',
-        body: fd,
+      const uploadedItems: ProductMediaItem[] = [];
+      for (const file of files) {
+        const fd = new FormData();
+        fd.append('file', file);
+        const res = await apiFetch<{ url: string; key: string }>('/api/admin/upload', {
+          method: 'POST',
+          body: fd,
+        });
+        const isVideo = file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name);
+        uploadedItems.push({
+          type: isVideo ? 'video' : 'image',
+          url: res.url,
+          r2Key: res.key,
+        });
+      }
+      setProdForm((f) => {
+        const nextMedia = [...f.media, ...uploadedItems];
+        const firstImage = uploadedItems.find((i) => i.type === 'image');
+        return {
+          ...f,
+          media: nextMedia,
+          imageUrl: !f.imageUrl && firstImage ? firstImage.url : f.imageUrl,
+          r2Key: !f.r2Key && firstImage?.r2Key ? firstImage.r2Key : f.r2Key,
+        };
       });
-      setProdForm((f) => ({ ...f, imageUrl: res.url, r2Key: res.key }));
     } finally {
       setUploading(false);
+      e.target.value = '';
+    }
+  }
+
+  async function handleCreateInlineExtraGroup(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inlineGroupForm.name.trim()) return;
+    setSavingInlineExtra(true);
+    try {
+      const cleanExtras = inlineGroupForm.extras
+        .filter((x) => x.name.trim())
+        .map((x) => ({
+          name: x.name.trim(),
+          price: Number(x.price) || 0,
+          isAvailable: true,
+        }));
+      const payload = {
+        name: inlineGroupForm.name.trim(),
+        minSelect: Number(inlineGroupForm.minSelect) || 0,
+        maxSelect: inlineGroupForm.maxSelect ? Number(inlineGroupForm.maxSelect) : null,
+        isRequired: inlineGroupForm.isRequired,
+        extras: cleanExtras,
+      };
+      const res = await apiFetch<{ id: string }>('/api/admin/extra-groups', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      const createdGroup: ExtraGroup = {
+        id: res.id,
+        name: payload.name,
+        minSelect: payload.minSelect,
+        maxSelect: payload.maxSelect,
+        isRequired: payload.isRequired,
+        extras: cleanExtras.map((ex, i) => ({
+          id: `temp-${i}`,
+          groupId: res.id,
+          name: ex.name,
+          price: ex.price,
+          isAvailable: true,
+        })),
+      };
+      setExtraGroups((prev) => [...prev, createdGroup]);
+      setProdForm((f) => ({
+        ...f,
+        extraGroupIds: f.extraGroupIds.includes(res.id)
+          ? f.extraGroupIds
+          : [...f.extraGroupIds, res.id],
+      }));
+      setInlineGroupForm({
+        name: '',
+        minSelect: '0',
+        maxSelect: '',
+        isRequired: false,
+        extras: [{ name: '', price: '0' }],
+      });
+      setShowInlineExtraModal(false);
+    } finally {
+      setSavingInlineExtra(false);
     }
   }
 
@@ -160,14 +291,25 @@ export function AdminCatalogPage() {
     e.preventDefault();
     if (!prodForm.name.trim() || !prodForm.categoryId) return;
 
+    const firstImg = prodForm.media.find((m) => m.type === 'image');
+    const finalImageUrl = prodForm.imageUrl.trim() || firstImg?.url || '';
+    const finalMedia =
+      prodForm.media.length > 0
+        ? prodForm.media
+        : finalImageUrl
+          ? [{ type: 'image' as const, url: finalImageUrl, ...(prodForm.r2Key ? { r2Key: prodForm.r2Key } : {}) }]
+          : [];
+
     const payload = {
       name: prodForm.name.trim(),
       categoryId: prodForm.categoryId,
       basePrice: Number(prodForm.basePrice) || 0,
       compareAtPrice: prodForm.compareAtPrice ? Number(prodForm.compareAtPrice) : null,
       description: prodForm.description.trim(),
-      imageUrl: prodForm.imageUrl.trim(),
-      r2Key: prodForm.r2Key || null,
+      imageUrl: finalImageUrl,
+      r2Key: prodForm.r2Key || firstImg?.r2Key || null,
+      media: finalMedia,
+      mediaEffect: prodForm.mediaEffect,
       variants: prodForm.variants
         .filter((v) => v.name.trim())
         .map((v, idx) => ({
@@ -498,19 +640,126 @@ export function AdminCatalogPage() {
                 className="rounded-xl border border-stone-200 px-3 py-2 text-sm"
               />
 
-              <div className="flex gap-2 sm:col-span-2">
-                <input
-                  type="text"
-                  value={prodForm.imageUrl}
-                  onChange={(e) => setProdForm({ ...prodForm, imageUrl: e.target.value })}
-                  placeholder="URL de imagen o sube una foto a R2 →"
-                  className="flex-1 rounded-xl border border-stone-200 px-3 py-2 text-sm"
-                />
-                <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100">
-                  <Upload className="h-4 w-4" />
-                  {uploading ? 'Subiendo...' : 'Subir R2'}
-                  <input type="file" accept="image/*" onChange={handleUploadImage} className="hidden" />
-                </label>
+              <div className="space-y-2.5 rounded-xl bg-stone-50 p-3 sm:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 text-xs font-bold text-stone-700">
+                    <ImagePlus className="h-3.5 w-3.5 text-orange-600" />
+                    Galería multimedia (múltiples fotos y videos)
+                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <Sparkles className="h-3.5 w-3.5 text-orange-600" />
+                    <select
+                      value={prodForm.mediaEffect}
+                      onChange={(e) =>
+                        setProdForm((f) => ({ ...f, mediaEffect: e.target.value as MediaEffect }))
+                      }
+                      className="rounded-lg border border-stone-200 bg-white px-2 py-1 text-[11px] font-bold text-stone-700"
+                    >
+                      <option value="orbital">Efecto Cámara Orbital 3D</option>
+                      <option value="spin360">Efecto Rotativo 360°</option>
+                      <option value="none">Imagen estática</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={newMediaType}
+                    onChange={(e) => setNewMediaType(e.target.value as 'image' | 'video')}
+                    className="rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold"
+                  >
+                    <option value="image">Foto</option>
+                    <option value="video">Video</option>
+                  </select>
+                  <input
+                    type="text"
+                    value={newMediaUrl}
+                    onChange={(e) => setNewMediaUrl(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        addMediaUrlToProduct();
+                      }
+                    }}
+                    placeholder="Pega URL de foto, MP4 o YouTube y pulsa +"
+                    className="min-w-[180px] flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs"
+                  />
+                  <button
+                    type="button"
+                    onClick={addMediaUrlToProduct}
+                    className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white hover:bg-stone-800"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Agregar URL
+                  </button>
+                  <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100">
+                    <Upload className="h-3.5 w-3.5 text-orange-600" />
+                    {uploading ? 'Subiendo...' : 'Subir fotos/videos'}
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*,video/mp4,video/webm"
+                      onChange={handleUploadImage}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {prodForm.media.length > 0 && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {prodForm.media.map((item, idx) => {
+                      const isCover = prodForm.imageUrl === item.url && item.type === 'image';
+                      return (
+                        <div
+                          key={`${item.url}-${idx}`}
+                          className={`group relative h-16 w-16 overflow-hidden rounded-xl border bg-white ${
+                            isCover ? 'border-orange-500 ring-2 ring-orange-400' : 'border-stone-200'
+                          }`}
+                        >
+                          {item.type === 'video' ? (
+                            <div className="flex h-full w-full flex-col items-center justify-center bg-stone-900 text-[9px] font-bold text-white">
+                              <Film className="h-4 w-4 text-orange-400" />
+                              Video
+                            </div>
+                          ) : (
+                            <img src={item.url} alt="" className="h-full w-full object-cover" />
+                          )}
+                          {item.type === 'image' && !isCover && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setProdForm((f) => ({
+                                  ...f,
+                                  imageUrl: item.url,
+                                  r2Key: item.r2Key || '',
+                                }))
+                              }
+                              title="Usar como portada"
+                              className="absolute right-0 bottom-0 left-0 bg-black/70 py-0.5 text-[9px] font-bold text-white opacity-0 transition group-hover:opacity-100"
+                            >
+                              Portada
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setProdForm((f) => {
+                                const next = f.media.filter((_, i) => i !== idx);
+                                const nextCover =
+                                  f.imageUrl === item.url
+                                    ? next.find((m) => m.type === 'image')?.url || ''
+                                    : f.imageUrl;
+                                return { ...f, media: next, imageUrl: nextCover };
+                              })
+                            }
+                            className="absolute top-0.5 right-0.5 rounded-full bg-black/75 p-0.5 text-white hover:bg-red-600"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <textarea
@@ -585,12 +834,25 @@ export function AdminCatalogPage() {
                 </div>
               </div>
 
-              {/* Grupos de acompañantes asignados */}
-              {extraGroups.length > 0 && (
-                <div className="rounded-xl bg-stone-50 p-3 sm:col-span-2">
-                  <span className="mb-2 block text-xs font-bold text-stone-700">
+              {/* Grupos de acompañantes asignados + creación rápida inline */}
+              <div className="rounded-xl bg-stone-50 p-3 sm:col-span-2">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-stone-700">
                     Acompañantes / Extras asignados a este plato
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineExtraModal(true)}
+                    className="inline-flex items-center gap-1 rounded-lg bg-orange-100 px-2.5 py-1 text-xs font-extrabold text-orange-700 hover:bg-orange-200"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Crear acompañante aquí
+                  </button>
+                </div>
+                {extraGroups.length === 0 ? (
+                  <p className="text-xs text-stone-400">
+                    Aún no tienes grupos de acompañantes. Crea uno aquí mismo sin salir del producto.
+                  </p>
+                ) : (
                   <div className="flex flex-wrap gap-2">
                     {extraGroups.map((g) => {
                       const checked = prodForm.extraGroupIds.includes(g.id);
@@ -621,8 +883,8 @@ export function AdminCatalogPage() {
                       );
                     })}
                   </div>
-                </div>
-              )}
+                )}
+              </div>
 
               <button
                 type="submit"
@@ -856,6 +1118,133 @@ export function AdminCatalogPage() {
               </div>
             ))}
           </section>
+        </div>
+      )}
+
+      {showInlineExtraModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
+          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="text-sm font-black text-stone-900">
+                Crear grupo de acompañantes / extras
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowInlineExtraModal(false)}
+                className="rounded-lg bg-stone-100 p-1.5 text-stone-500 hover:bg-stone-200"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleCreateInlineExtraGroup} className="space-y-3">
+              <input
+                type="text"
+                required
+                value={inlineGroupForm.name}
+                onChange={(e) => setInlineGroupForm({ ...inlineGroupForm, name: e.target.value })}
+                placeholder="Nombre del grupo (ej. Elige tus salsas)"
+                className="w-full rounded-xl border border-stone-200 px-3 py-2 text-sm"
+              />
+              <div className="grid grid-cols-3 gap-2 text-xs">
+                <input
+                  type="number"
+                  min={0}
+                  value={inlineGroupForm.minSelect}
+                  onChange={(e) =>
+                    setInlineGroupForm({ ...inlineGroupForm, minSelect: e.target.value })
+                  }
+                  placeholder="Mínimo"
+                  className="rounded-xl border border-stone-200 px-2.5 py-2"
+                />
+                <input
+                  type="number"
+                  min={1}
+                  value={inlineGroupForm.maxSelect}
+                  onChange={(e) =>
+                    setInlineGroupForm({ ...inlineGroupForm, maxSelect: e.target.value })
+                  }
+                  placeholder="Máximo (opcional)"
+                  className="rounded-xl border border-stone-200 px-2.5 py-2"
+                />
+                <label className="flex items-center justify-center gap-1.5 rounded-xl border border-stone-200 px-2 py-2 font-bold text-stone-700">
+                  <input
+                    type="checkbox"
+                    checked={inlineGroupForm.isRequired}
+                    onChange={(e) =>
+                      setInlineGroupForm({ ...inlineGroupForm, isRequired: e.target.checked })
+                    }
+                    className="accent-orange-600"
+                  />
+                  Obligatorio
+                </label>
+              </div>
+
+              <div className="space-y-2 rounded-xl bg-stone-50 p-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold text-stone-700">Opciones</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setInlineGroupForm((g) => ({
+                        ...g,
+                        extras: [...g.extras, { name: '', price: '0' }],
+                      }))
+                    }
+                    className="inline-flex items-center gap-1 text-xs font-bold text-orange-600"
+                  >
+                    <Plus className="h-3.5 w-3.5" /> Opción
+                  </button>
+                </div>
+                {inlineGroupForm.extras.map((ex, idx) => (
+                  <div key={idx} className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={ex.name}
+                      onChange={(e) => {
+                        const next = [...inlineGroupForm.extras];
+                        next[idx].name = e.target.value;
+                        setInlineGroupForm({ ...inlineGroupForm, extras: next });
+                      }}
+                      placeholder="Nombre (ej. Salsa BBQ)"
+                      className="flex-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={ex.price}
+                      onChange={(e) => {
+                        const next = [...inlineGroupForm.extras];
+                        next[idx].price = e.target.value;
+                        setInlineGroupForm({ ...inlineGroupForm, extras: next });
+                      }}
+                      placeholder="Precio"
+                      className="w-24 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setInlineGroupForm((g) => ({
+                          ...g,
+                          extras: g.extras.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      className="text-stone-400 hover:text-red-600"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <button
+                type="submit"
+                disabled={savingInlineExtra}
+                className="w-full rounded-xl bg-orange-600 py-2.5 text-xs font-extrabold text-white hover:bg-orange-700 disabled:opacity-60"
+              >
+                {savingInlineExtra ? 'Guardando...' : 'Guardar y asignar al producto'}
+              </button>
+            </form>
+          </div>
         </div>
       )}
     </div>
