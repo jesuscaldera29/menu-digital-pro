@@ -407,28 +407,35 @@ publicRoutes.post('/orders', async (c) => {
       .get();
 
     if (
-      coupon &&
-      coupon.isActive &&
-      (!coupon.expiresAt || new Date(coupon.expiresAt).getTime() >= Date.now()) &&
-      (coupon.maxUses === null || coupon.usedCount < coupon.maxUses) &&
-      subtotal >= coupon.minOrderAmount
+      !coupon ||
+      !coupon.isActive ||
+      (coupon.expiresAt && new Date(coupon.expiresAt).getTime() < Date.now()) ||
+      (coupon.maxUses !== null && coupon.usedCount >= coupon.maxUses) ||
+      subtotal < coupon.minOrderAmount
     ) {
-      discountAmount =
-        coupon.discountType === 'percent'
-          ? Math.round((subtotal * coupon.discountValue) / 100)
-          : Math.min(coupon.discountValue, subtotal);
-      appliedCouponCode = coupon.code;
-      await db
-        .update(coupons)
-        .set({ usedCount: sql`${coupons.usedCount} + 1` })
-        .where(eq(coupons.id, coupon.id));
+      return c.json(
+        { error: 'El cupón es inválido, expiró o no cumple el monto mínimo.' },
+        400,
+      );
     }
+
+    discountAmount =
+      coupon.discountType === 'percent'
+        ? Math.round((subtotal * coupon.discountValue) / 100)
+        : Math.min(coupon.discountValue, subtotal);
+    appliedCouponCode = coupon.code;
+    await db
+      .update(coupons)
+      .set({ usedCount: sql`${coupons.usedCount} + 1` })
+      .where(eq(coupons.id, coupon.id));
   }
 
   const deliveryFee =
     parsed.data.deliveryType === 'pickup' || parsed.data.deliveryType === 'table'
       ? 0
-      : tenant.freeDeliveryFrom !== null && subtotal >= tenant.freeDeliveryFrom
+      : tenant.freeDeliveryFrom !== null &&
+          tenant.freeDeliveryFrom > 0 &&
+          subtotal >= tenant.freeDeliveryFrom
         ? 0
         : tenant.deliveryFee;
 

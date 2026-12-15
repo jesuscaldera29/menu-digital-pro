@@ -2,6 +2,8 @@ import { and, asc, desc, eq, gte, inArray, lte, ne, sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { getDb } from '../db';
 import {
+  cashExpenses,
+  cashShifts,
   categories,
   coupons,
   extraGroups,
@@ -31,13 +33,17 @@ import {
 import type { Env } from '../types';
 import {
   aiPushGenerateSchema,
+  cashExpenseSchema,
   categorySchema,
+  closeShiftSchema,
   couponSchema,
   extraGroupSchema,
+  openShiftSchema,
   payOrderSchema,
   productSchema,
   qrCardSettingsSchema,
   scheduledPushSchema,
+  settleDriverSchema,
   staffSchema,
   tenantSettingsSchema,
   updateOrderStatusSchema,
@@ -131,6 +137,9 @@ adminRoutes.get('/stats', requireAdmin, async (c) => {
   );
 
   const salesToday = todayOrders.reduce((acc, o) => acc + o.total, 0);
+  const tipsToday = todayOrders.reduce((acc, o) => acc + (o.tipAmount || 0), 0);
+  const deliveryFeesToday = todayOrders.reduce((acc, o) => acc + (o.deliveryFee || 0), 0);
+  const netSalesToday = Math.max(0, salesToday - tipsToday - deliveryFeesToday);
   const salesYesterday = yesterdayOrders.reduce((acc, o) => acc + o.total, 0);
   const salesDeltaPercent =
     salesYesterday > 0 ? Math.round(((salesToday - salesYesterday) / salesYesterday) * 100) : null;
@@ -219,6 +228,9 @@ adminRoutes.get('/stats', requireAdmin, async (c) => {
     stats: {
       ordersToday: todayOrders.length,
       salesToday,
+      netSalesToday,
+      tipsToday,
+      deliveryFeesToday,
       salesYesterday,
       salesDeltaPercent,
       pendingCount: pendingOrders.length,
@@ -577,14 +589,32 @@ adminRoutes.post(
     }
 
     const now = new Date().toISOString();
+    const openShift = await db
+      .select({ id: cashShifts.id })
+      .from(cashShifts)
+      .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+      .get();
+
+    const nextTip =
+      parsed.data.tipAmount !== undefined ? parsed.data.tipAmount : existing.tipAmount || 0;
+    const nextTotal = Math.max(
+      0,
+      existing.subtotal - existing.discountAmount + existing.deliveryFee + nextTip,
+    );
+
     await db
       .update(orders)
       .set({
         paymentStatus: 'paid',
         paymentMethod: parsed.data.paymentMethod,
+        tipAmount: nextTip,
+        total: nextTotal,
         paidAmount: parsed.data.paidAmount,
         paidAt: now,
         collectedByName: user.name,
+        collectedByRole: user.role,
+        driverSettled: user.role !== 'driver',
+        shiftId: openShift?.id || existing.shiftId || null,
         updatedAt: now,
         ...(parsed.data.markDelivered
           ? { status: 'entregado', deliveredByName: user.name }
@@ -614,6 +644,173 @@ adminRoutes.post(
   },
 );
 
+function isCashPaymentMethod(method: string): boolean {
+  const m = (method || '').toLowerCase();
+  return m.includes('efectivo') || m.includes('cash');
+}
+
+async function computeCashierMetrics(
+  db: ReturnType<typeof getDb>,
+  tenantId: string,
+  tz: string,
+  activeShift: typeof cashShifts.$inferSelect | null,
+) {
+  const todayPrefix = getColombiaDatePrefix(tz);
+  const allOrders = await db
+    .select()
+    .from(orders)
+    .where(eq(orders.tenantId, tenantId))
+    .orderBy(desc(orders.createdAt))
+    .all();
+
+  const shiftStartMs = activeShift ? new Date(activeShift.openedAt).getTime() : 0;
+
+  const paidOrders = allOrders.filter((o) => {
+    if (o.paymentStatus !== 'paid' || o.status === 'cancelado') return false;
+    if (activeShift) {
+      if (o.shiftId === activeShift.id) return true;
+      const paidTs = new Date(o.paidAt || o.createdAt).getTime();
+      return !Number.isNaN(paidTs) && paidTs >= shiftStartMs;
+    }
+    return formatDateInTz(o.paidAt || o.createdAt, tz) === todayPrefix;
+  });
+
+  const pendingOrders = allOrders.filter(
+    (o) => o.paymentStatus !== 'paid' && o.status !== 'cancelado',
+  );
+
+  const shiftExpenses = activeShift
+    ? await db
+        .select()
+        .from(cashExpenses)
+        .where(and(eq(cashExpenses.tenantId, tenantId), eq(cashExpenses.shiftId, activeShift.id)))
+        .orderBy(desc(cashExpenses.createdAt))
+        .all()
+    : (
+        await db
+          .select()
+          .from(cashExpenses)
+          .where(eq(cashExpenses.tenantId, tenantId))
+          .orderBy(desc(cashExpenses.createdAt))
+          .all()
+      ).filter((ex) => formatDateInTz(ex.createdAt, tz) === todayPrefix);
+
+  const byMethod: Record<string, number> = {};
+  const byCollector: Record<
+    string,
+    { count: number; total: number; cash: number; transfer: number; tips: number }
+  > = {};
+
+  let totalCollected = 0;
+  let totalTips = 0;
+  let totalDeliveryFees = 0;
+  let netProductSales = 0;
+  let cashInDrawer = 0;
+  let cashWithDrivers = 0;
+  let transferCollected = 0;
+
+  const driverMap = new Map<
+    string,
+    {
+      driverName: string;
+      ordersCount: number;
+      cashAmount: number;
+      transferAmount: number;
+      orderIds: string[];
+    }
+  >();
+
+  for (const o of paidOrders) {
+    const tip = o.tipAmount || 0;
+    const fee = o.deliveryFee || 0;
+    const net = Math.max(0, o.total - tip - fee);
+    const isCash = isCashPaymentMethod(o.paymentMethod);
+
+    totalCollected += o.total;
+    totalTips += tip;
+    totalDeliveryFees += fee;
+    netProductSales += net;
+
+    byMethod[o.paymentMethod] = (byMethod[o.paymentMethod] || 0) + o.total;
+
+    const who = o.collectedByName || 'Sin asignar';
+    if (!byCollector[who]) {
+      byCollector[who] = { count: 0, total: 0, cash: 0, transfer: 0, tips: 0 };
+    }
+    byCollector[who].count += 1;
+    byCollector[who].total += o.total;
+    byCollector[who].tips += tip;
+    if (isCash) byCollector[who].cash += o.total;
+    else byCollector[who].transfer += o.total;
+
+    if (isCash) {
+      if (o.collectedByRole === 'driver' && !o.driverSettled) {
+        cashWithDrivers += o.total;
+        const dPrev = driverMap.get(who) || {
+          driverName: who,
+          ordersCount: 0,
+          cashAmount: 0,
+          transferAmount: 0,
+          orderIds: [],
+        };
+        dPrev.ordersCount += 1;
+        dPrev.cashAmount += o.total;
+        dPrev.orderIds.push(o.id);
+        driverMap.set(who, dPrev);
+      } else {
+        cashInDrawer += o.total;
+      }
+    } else {
+      transferCollected += o.total;
+      if (o.collectedByRole === 'driver' && !o.driverSettled) {
+        const dPrev = driverMap.get(who) || {
+          driverName: who,
+          ordersCount: 0,
+          cashAmount: 0,
+          transferAmount: 0,
+          orderIds: [],
+        };
+        dPrev.ordersCount += 1;
+        dPrev.transferAmount += o.total;
+        dPrev.orderIds.push(o.id);
+        driverMap.set(who, dPrev);
+      }
+    }
+  }
+
+  let cashExpensesTotal = 0;
+  let transferExpensesTotal = 0;
+  for (const ex of shiftExpenses) {
+    if (ex.paymentSource === 'transfer') transferExpensesTotal += ex.amount;
+    else cashExpensesTotal += ex.amount;
+  }
+
+  const openingCash = activeShift?.openingCash || 0;
+  const expectedCashInDrawer = openingCash + cashInDrawer - cashExpensesTotal;
+
+  return {
+    totalCollected,
+    netProductSales,
+    totalTips,
+    totalDeliveryFees,
+    paidCount: paidOrders.length,
+    pendingAmount: pendingOrders.reduce((acc, o) => acc + o.total, 0),
+    pendingCount: pendingOrders.length,
+    openingCash,
+    cashInDrawer,
+    cashWithDrivers,
+    transferCollected,
+    cashExpensesTotal,
+    transferExpensesTotal,
+    totalExpenses: cashExpensesTotal + transferExpensesTotal,
+    expectedCashInDrawer,
+    byMethod,
+    byCollector,
+    driverSettlements: Array.from(driverMap.values()),
+    expenses: shiftExpenses,
+  };
+}
+
 adminRoutes.get(
   '/cashier/summary',
   requireRoles('cashier', 'manager', 'owner', 'superadmin'),
@@ -622,38 +819,215 @@ adminRoutes.get(
     if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
     const db = getDb(c.env.DB);
 
-    const todayPrefix = getColombiaDatePrefix();
-  const allToday = await db
-    .select()
-    .from(orders)
-    .where(and(eq(orders.tenantId, tenantId), gte(orders.createdAt, `${todayPrefix} 00:00:00`)))
-    .orderBy(desc(orders.createdAt))
-    .all();
+    const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+    const tz = tenant?.timezone || 'America/Bogota';
+    const activeShift =
+      (await db
+        .select()
+        .from(cashShifts)
+        .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+        .get()) || null;
 
-  const paidToday = allToday.filter((o) => o.paymentStatus === 'paid');
-  const pendingToday = allToday.filter(
-    (o) => o.paymentStatus !== 'paid' && o.status !== 'cancelado',
-  );
+    const metrics = await computeCashierMetrics(db, tenantId, tz, activeShift);
+    return c.json({
+      activeShift,
+      ...metrics,
+    });
+  },
+);
 
-  const byMethod: Record<string, number> = {};
-  const byCollector: Record<string, { count: number; total: number }> = {};
-  for (const o of paidToday) {
-    byMethod[o.paymentMethod] = (byMethod[o.paymentMethod] || 0) + o.total;
-    const who = o.collectedByName || 'Sin asignar';
-    if (!byCollector[who]) byCollector[who] = { count: 0, total: 0 };
-    byCollector[who].count += 1;
-    byCollector[who].total += o.total;
-  }
+adminRoutes.get(
+  '/cashier/shifts',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const db = getDb(c.env.DB);
+    const shifts = await db
+      .select()
+      .from(cashShifts)
+      .where(eq(cashShifts.tenantId, tenantId))
+      .orderBy(desc(cashShifts.openedAt))
+      .limit(20)
+      .all();
+    return c.json({ shifts });
+  },
+);
 
-  return c.json({
-    totalCollected: paidToday.reduce((acc, o) => acc + o.total, 0),
-    paidCount: paidToday.length,
-    pendingAmount: pendingToday.reduce((acc, o) => acc + o.total, 0),
-    pendingCount: pendingToday.length,
-    byMethod,
-    byCollector,
-  });
-});
+adminRoutes.post(
+  '/cashier/shifts/open',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = openShiftSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Datos de apertura inválidos' }, 400);
+
+    const db = getDb(c.env.DB);
+    const existing = await db
+      .select()
+      .from(cashShifts)
+      .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+      .get();
+    if (existing) return c.json({ error: 'Ya hay un turno de caja abierto' }, 400);
+
+    const user = c.get('user');
+    const id = crypto.randomUUID();
+    await db.insert(cashShifts).values({
+      id,
+      tenantId,
+      openedByUserId: user.sub,
+      openedByName: user.name,
+      openingCash: parsed.data.openingCash,
+      openedAt: new Date().toISOString(),
+      notes: parsed.data.notes.trim(),
+      status: 'open',
+    });
+
+    return c.json({ ok: true, id }, 201);
+  },
+);
+
+adminRoutes.post(
+  '/cashier/shifts/close',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = closeShiftSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Ingresa el efectivo contado para cerrar' }, 400);
+
+    const db = getDb(c.env.DB);
+    const activeShift = await db
+      .select()
+      .from(cashShifts)
+      .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+      .get();
+    if (!activeShift) return c.json({ error: 'No hay turno abierto para cerrar' }, 400);
+
+    const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+    const tz = tenant?.timezone || 'America/Bogota';
+    const metrics = await computeCashierMetrics(db, tenantId, tz, activeShift);
+
+    const expectedCash = metrics.expectedCashInDrawer;
+    const difference = parsed.data.countedCash - expectedCash;
+    const now = new Date().toISOString();
+    const user = c.get('user');
+
+    await db
+      .update(cashShifts)
+      .set({
+        closedByUserId: user.sub,
+        closedByName: user.name,
+        closedAt: now,
+        expectedCash,
+        countedCash: parsed.data.countedCash,
+        difference,
+        totalSales: metrics.totalCollected,
+        totalCash: metrics.cashInDrawer,
+        totalTransfer: metrics.transferCollected,
+        totalTips: metrics.totalTips,
+        totalDeliveryFees: metrics.totalDeliveryFees,
+        totalExpenses: metrics.totalExpenses,
+        notes: parsed.data.notes.trim() || activeShift.notes || '',
+        status: 'closed',
+      })
+      .where(eq(cashShifts.id, activeShift.id));
+
+    return c.json({
+      ok: true,
+      expectedCash,
+      countedCash: parsed.data.countedCash,
+      difference,
+    });
+  },
+);
+
+adminRoutes.post(
+  '/cashier/expenses',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = cashExpenseSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Datos de gasto inválidos' }, 400);
+
+    const db = getDb(c.env.DB);
+    const activeShift = await db
+      .select({ id: cashShifts.id })
+      .from(cashShifts)
+      .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+      .get();
+
+    const user = c.get('user');
+    const id = crypto.randomUUID();
+    await db.insert(cashExpenses).values({
+      id,
+      tenantId,
+      shiftId: activeShift?.id || null,
+      createdByName: user.name,
+      category: parsed.data.category.trim(),
+      description: parsed.data.description.trim(),
+      amount: parsed.data.amount,
+      paymentSource: parsed.data.paymentSource,
+      createdAt: new Date().toISOString(),
+    });
+
+    return c.json({ ok: true, id }, 201);
+  },
+);
+
+adminRoutes.delete(
+  '/cashier/expenses/:id',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const id = c.req.param('id');
+    if (!id) return c.json({ error: 'ID requerido' }, 400);
+
+    const db = getDb(c.env.DB);
+    await db
+      .delete(cashExpenses)
+      .where(and(eq(cashExpenses.id, id), eq(cashExpenses.tenantId, tenantId)));
+    return c.json({ ok: true });
+  },
+);
+
+adminRoutes.post(
+  '/cashier/drivers/settle',
+  requireRoles('cashier', 'manager', 'owner', 'superadmin'),
+  async (c) => {
+    const tenantId = getEffectiveTenantId(c);
+    if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
+    const body = await c.req.json().catch(() => null);
+    const parsed = settleDriverSchema.safeParse(body);
+    if (!parsed.success) return c.json({ error: 'Pedidos requeridos para liquidar' }, 400);
+
+    const db = getDb(c.env.DB);
+    const openShift = await db
+      .select({ id: cashShifts.id })
+      .from(cashShifts)
+      .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+      .get();
+    const now = new Date().toISOString();
+
+    await db
+      .update(orders)
+      .set({
+        driverSettled: true,
+        driverSettledAt: now,
+        ...(openShift?.id ? { shiftId: openShift.id } : {}),
+        updatedAt: now,
+      })
+      .where(and(eq(orders.tenantId, tenantId), inArray(orders.id, parsed.data.orderIds)));
+
+    return c.json({ ok: true });
+  },
+);
 
 // --- CONTEXTO BÁSICO PARA STAFF (SIN EXPONER SETTINGS COMPLETOS) ---
 adminRoutes.get('/staff-context', async (c) => {
@@ -795,6 +1169,12 @@ adminRoutes.post(
     const now = new Date().toISOString();
     const user = c.get('user');
 
+    const openShift = await db
+      .select({ id: cashShifts.id })
+      .from(cashShifts)
+      .where(and(eq(cashShifts.tenantId, tenantId), eq(cashShifts.status, 'open')))
+      .get();
+
     for (const o of toClose) {
       await db
         .update(orders)
@@ -804,6 +1184,9 @@ adminRoutes.post(
           paidAmount: o.total,
           paidAt: now,
           collectedByName: user.name,
+          collectedByRole: user.role,
+          driverSettled: user.role !== 'driver',
+          shiftId: openShift?.id || o.shiftId || null,
           deliveredByName: o.deliveredByName || user.name,
           status: 'entregado',
           updatedAt: now,

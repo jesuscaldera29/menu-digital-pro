@@ -13,6 +13,7 @@ export function DriverPage() {
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [paymentOverrides, setPaymentOverrides] = useState<Record<string, string>>({});
 
   const load = useCallback(() => {
     apiFetch<{ orders: OrderDTO[] }>('/api/admin/orders')
@@ -64,10 +65,11 @@ export function DriverPage() {
     setActionError(null);
     try {
       if (o.paymentStatus !== 'paid') {
+        const chosenMethod = paymentOverrides[o.id] || o.paymentMethod;
         await apiFetch(`/api/admin/orders/${o.id}/pay`, {
           method: 'POST',
           body: JSON.stringify({
-            paymentMethod: o.paymentMethod,
+            paymentMethod: chosenMethod,
             paidAmount: o.total,
             markDelivered: true,
           }),
@@ -172,6 +174,24 @@ export function DriverPage() {
                   <p className="mt-2 rounded-xl bg-stone-50 p-2 text-xs text-stone-600">
                     📝 {o.deliveryNotes}
                   </p>
+                )}
+
+                {o.paymentStatus !== 'paid' && (
+                  <div className="mt-2 flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs">
+                    <span className="font-bold text-stone-600">Recibido en:</span>
+                    <select
+                      value={paymentOverrides[o.id] || o.paymentMethod}
+                      onChange={(e) =>
+                        setPaymentOverrides((prev) => ({ ...prev, [o.id]: e.target.value }))
+                      }
+                      className="flex-1 rounded-lg border border-stone-200 bg-white px-2 py-1 font-bold text-stone-800"
+                    >
+                      <option value="Efectivo">Efectivo</option>
+                      <option value="Nequi / Daviplata">Nequi / Daviplata</option>
+                      <option value="Transferencia">Transferencia</option>
+                      <option value="Datáfono / Tarjeta">Datáfono / Tarjeta</option>
+                    </select>
+                  </div>
                 )}
 
                 <div className="mt-3 flex flex-wrap gap-2">

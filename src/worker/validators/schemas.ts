@@ -204,6 +204,7 @@ export const payOrderSchema = z.object({
   paymentMethod: z.string().min(1).max(100),
   paidAmount: z.number().int().min(0),
   markDelivered: z.boolean().optional().default(false),
+  tipAmount: z.number().int().min(0).optional(),
 });
 
 export const pushSubscribeSchema = z.object({
@@ -272,4 +273,25 @@ export const scheduledPushSchema = z.object({
   url: z.string().max(240).optional().default(''),
   sendAt: z.string().min(10).max(40),
   repeat: z.enum(['once', 'daily', 'weekly']).optional().default('once'),
+});
+
+export const openShiftSchema = z.object({
+  openingCash: z.number().int().min(0).default(0),
+  notes: z.string().max(240).optional().default(''),
+});
+
+export const closeShiftSchema = z.object({
+  countedCash: z.number().int().min(0),
+  notes: z.string().max(300).optional().default(''),
+});
+
+export const cashExpenseSchema = z.object({
+  category: z.string().min(1).max(50).default('General'),
+  description: z.string().min(2).max(180),
+  amount: z.number().int().min(1),
+  paymentSource: z.enum(['cash', 'transfer']).default('cash'),
+});
+
+export const settleDriverSchema = z.object({
+  orderIds: z.array(z.string().min(1)).min(1),
 });

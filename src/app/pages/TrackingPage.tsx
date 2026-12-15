@@ -305,9 +305,28 @@ export function TrackingPage() {
           {/* Detalle y acciones */}
           <div className="space-y-4 lg:col-span-5">
             <div className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-stone-200/80">
-              <h2 className="text-xs font-extrabold uppercase tracking-wider text-stone-400">
-                Detalle del pedido
-              </h2>
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="text-xs font-extrabold uppercase tracking-wider text-stone-400">
+                  Detalle del pedido
+                </h2>
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                    order.paymentStatus === 'paid'
+                      ? 'bg-emerald-100 text-emerald-700'
+                      : 'bg-amber-100 text-amber-800'
+                  }`}
+                >
+                  {order.paymentStatus === 'paid' ? 'Pagado ✓' : 'Pago pendiente'}
+                </span>
+              </div>
+              <p className="mt-1.5 text-xs font-semibold text-stone-600">
+                💳 Método: <span className="text-stone-900">{order.paymentMethod}</span>
+                {order.couponCode && (
+                  <span className="ml-2 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-bold text-emerald-700">
+                    🎟️ {order.couponCode}
+                  </span>
+                )}
+              </p>
               <div className="mt-4 space-y-3">
                 {order.items.map((item) => (
                   <div key={item.id} className="flex justify-between gap-3 text-sm">

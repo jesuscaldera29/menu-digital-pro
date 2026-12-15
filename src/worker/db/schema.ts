@@ -290,6 +290,10 @@ export const orders = sqliteTable(
     createdByName: text('created_by_name'),
     deliveredByName: text('delivered_by_name'),
     collectedByName: text('collected_by_name'),
+    collectedByRole: text('collected_by_role'),
+    driverSettled: integer('driver_settled', { mode: 'boolean' }).notNull().default(false),
+    driverSettledAt: text('driver_settled_at'),
+    shiftId: text('shift_id'),
     subtotal: integer('subtotal').notNull(),
     deliveryFee: integer('delivery_fee').notNull().default(0),
     discountAmount: integer('discount_amount').notNull().default(0),
@@ -429,4 +433,55 @@ export const scheduledNotifications = sqliteTable(
     sentAt: text('sent_at'),
   },
   (table) => [index('idx_sched_notif_status_time').on(table.status, table.sendAt)],
+);
+
+export const cashShifts = sqliteTable(
+  'cash_shifts',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    openedByUserId: text('opened_by_user_id').notNull(),
+    openedByName: text('opened_by_name').notNull(),
+    openingCash: integer('opening_cash').notNull().default(0),
+    openedAt: text('opened_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+    closedByUserId: text('closed_by_user_id'),
+    closedByName: text('closed_by_name'),
+    closedAt: text('closed_at'),
+    expectedCash: integer('expected_cash').notNull().default(0),
+    countedCash: integer('counted_cash'),
+    difference: integer('difference'),
+    totalSales: integer('total_sales').notNull().default(0),
+    totalCash: integer('total_cash').notNull().default(0),
+    totalTransfer: integer('total_transfer').notNull().default(0),
+    totalTips: integer('total_tips').notNull().default(0),
+    totalDeliveryFees: integer('total_delivery_fees').notNull().default(0),
+    totalExpenses: integer('total_expenses').notNull().default(0),
+    notes: text('notes').default(''),
+    status: text('status').notNull().default('open'), // 'open' | 'closed'
+  },
+  (table) => [index('idx_cash_shifts_tenant_status').on(table.tenantId, table.status)],
+);
+
+export const cashExpenses = sqliteTable(
+  'cash_expenses',
+  {
+    id: text('id').primaryKey(),
+    tenantId: text('tenant_id')
+      .notNull()
+      .references(() => tenants.id, { onDelete: 'cascade' }),
+    shiftId: text('shift_id'),
+    createdByName: text('created_by_name').notNull(),
+    category: text('category').notNull().default('General'),
+    description: text('description').notNull(),
+    amount: integer('amount').notNull(),
+    paymentSource: text('payment_source').notNull().default('cash'), // 'cash' | 'transfer'
+    createdAt: text('created_at')
+      .notNull()
+      .default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_cash_expenses_tenant').on(table.tenantId, table.createdAt)],
 );

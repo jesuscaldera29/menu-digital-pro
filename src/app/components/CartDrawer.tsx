@@ -472,9 +472,18 @@ export function CartDrawer({
                   ))}
                 </select>
                 {selectedPaymentObj?.details && (
-                  <p className="mt-1.5 rounded-lg bg-stone-50 p-2 text-xs text-stone-600">
-                    {selectedPaymentObj.details}
-                  </p>
+                  <div className="mt-1.5 flex items-center justify-between gap-2 rounded-lg bg-stone-50 p-2 text-xs text-stone-600">
+                    <span className="min-w-0 break-words">{selectedPaymentObj.details}</span>
+                    {selectedPaymentObj.type === 'transfer' && (
+                      <button
+                        type="button"
+                        onClick={() => navigator.clipboard?.writeText(selectedPaymentObj.details)}
+                        className="shrink-0 rounded-md bg-stone-200 px-2 py-1 text-[10px] font-bold text-stone-800 hover:bg-stone-300"
+                      >
+                        Copiar
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
