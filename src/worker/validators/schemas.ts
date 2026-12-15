@@ -202,3 +202,40 @@ export const pushSubscribeSchema = z.object({
     }),
   }),
 });
+
+export const qrCardSettingsSchema = z.object({
+  templateId: z.enum(['gastronomic', 'premium', 'modern']).default('gastronomic'),
+  cardSize: z.enum(['standard', 'compact', 'square', 'large']).default('standard'),
+  customColors: z
+    .object({
+      primaryColor: z.string().max(20).optional(),
+      secondaryColor: z.string().max(20).optional(),
+      backgroundColor: z.string().max(20).optional(),
+      textColor: z.string().max(20).optional(),
+      useBusinessColors: z.boolean().optional(),
+    })
+    .optional()
+    .default({}),
+  customContent: z
+    .object({
+      title: z.string().max(80).optional(),
+      instructions: z.string().max(160).optional(),
+      tableLabel: z.string().max(30).optional(),
+      footer: z.string().max(80).optional(),
+      showBusinessName: z.boolean().optional(),
+      showBusinessLogo: z.boolean().optional(),
+      showTableNumber: z.boolean().optional(),
+      showCommercialImage: z.boolean().optional(),
+      commercialImageUrl: safeAssetUrl.optional(),
+      backgroundImageUrl: safeAssetUrl.optional(),
+    })
+    .optional()
+    .default({}),
+  layoutSettings: z
+    .object({
+      qrWidthPercent: z.number().int().min(45).max(80).optional(),
+      fontFamily: z.enum(['Montserrat', 'Playfair Display', 'Inter']).optional(),
+    })
+    .optional()
+    .default({}),
+});

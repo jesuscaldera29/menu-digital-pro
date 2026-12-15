@@ -12,6 +12,7 @@ import {
   products,
   productVariants,
   pushSubscriptions,
+  qrCardSettings,
   tableAlerts,
   tenants,
   users,
@@ -33,6 +34,7 @@ import {
   extraGroupSchema,
   payOrderSchema,
   productSchema,
+  qrCardSettingsSchema,
   staffSchema,
   tenantSettingsSchema,
   updateOrderStatusSchema,
@@ -1295,4 +1297,111 @@ adminRoutes.post('/push/send', requireAdmin, async (c) => {
   );
 
   return c.json({ ok: true, targeted: filtered.length, sent, failed, errors });
+});
+
+adminRoutes.get('/qr-card', async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Negocio no encontrado' }, 400);
+
+  const db = getDb(c.env.DB);
+  const tenant = await db.select().from(tenants).where(eq(tenants.id, tenantId)).get();
+  if (!tenant) return c.json({ error: 'Negocio no encontrado' }, 404);
+
+  const saved = await db
+    .select()
+    .from(qrCardSettings)
+    .where(eq(qrCardSettings.businessId, tenantId))
+    .get();
+
+  let customColors = {};
+  let customContent = {};
+  let layoutSettings = {};
+  if (saved) {
+    try {
+      customColors = JSON.parse(saved.customColorsJson || '{}');
+    } catch { /* ignore */ }
+    try {
+      customContent = JSON.parse(saved.customContentJson || '{}');
+    } catch { /* ignore */ }
+    try {
+      layoutSettings = JSON.parse(saved.layoutSettingsJson || '{}');
+    } catch { /* ignore */ }
+  }
+
+  return c.json({
+    business: {
+      id: tenant.id,
+      slug: tenant.slug,
+      name: tenant.name,
+      logoUrl: tenant.logoUrl || '',
+      bannerUrl: tenant.bannerUrl || '',
+      themeColor: tenant.themeColor || '#F97316',
+      customDomain: tenant.customDomain || null,
+      tableCount: tenant.tableCount || 10,
+    },
+    settings: saved
+      ? {
+          templateId: saved.templateId,
+          cardSize: saved.cardSize,
+          customColors,
+          customContent,
+          layoutSettings,
+          updatedAt: saved.updatedAt,
+        }
+      : null,
+  });
+});
+
+adminRoutes.put('/qr-card', requireAdmin, async (c) => {
+  const tenantId = getEffectiveTenantId(c);
+  if (!tenantId) return c.json({ error: 'Negocio no encontrado' }, 400);
+
+  const body = await c.req.json().catch(() => null);
+  const parsed = qrCardSettingsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json({ error: 'Configuración de tarjeta inválida', details: parsed.error.flatten() }, 400);
+  }
+
+  const sanitize = (v?: string) => (v ? v.replace(/[<>]/g, '').trim() : '');
+  const cleanContent = {
+    ...parsed.data.customContent,
+    title: sanitize(parsed.data.customContent.title) || undefined,
+    instructions: sanitize(parsed.data.customContent.instructions) || undefined,
+    tableLabel: sanitize(parsed.data.customContent.tableLabel) || undefined,
+    footer: sanitize(parsed.data.customContent.footer) || undefined,
+  };
+
+  const db = getDb(c.env.DB);
+  const now = new Date().toISOString();
+  const existing = await db
+    .select()
+    .from(qrCardSettings)
+    .where(eq(qrCardSettings.businessId, tenantId))
+    .get();
+
+  if (existing) {
+    await db
+      .update(qrCardSettings)
+      .set({
+        templateId: parsed.data.templateId,
+        cardSize: parsed.data.cardSize,
+        customColorsJson: JSON.stringify(parsed.data.customColors),
+        customContentJson: JSON.stringify(cleanContent),
+        layoutSettingsJson: JSON.stringify(parsed.data.layoutSettings),
+        updatedAt: now,
+      })
+      .where(eq(qrCardSettings.businessId, tenantId));
+  } else {
+    await db.insert(qrCardSettings).values({
+      businessId: tenantId,
+      templateId: parsed.data.templateId,
+      cardSize: parsed.data.cardSize,
+      customColorsJson: JSON.stringify(parsed.data.customColors),
+      customContentJson: JSON.stringify(cleanContent),
+      layoutSettingsJson: JSON.stringify(parsed.data.layoutSettings),
+      updatedAt: now,
+    });
+  }
+
+  return c.json({ ok: true, updatedAt: now });
 });

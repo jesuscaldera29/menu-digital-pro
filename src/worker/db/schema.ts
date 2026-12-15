@@ -389,3 +389,17 @@ export const leads = sqliteTable(
   },
   (table) => [index('idx_leads_created').on(table.createdAt)],
 );
+
+export const qrCardSettings = sqliteTable('qr_card_settings', {
+  businessId: text('business_id')
+    .primaryKey()
+    .references(() => tenants.id, { onDelete: 'cascade' }),
+  templateId: text('template_id').notNull().default('gastronomic'),
+  customColorsJson: text('custom_colors_json').notNull().default('{}'),
+  customContentJson: text('custom_content_json').notNull().default('{}'),
+  layoutSettingsJson: text('layout_settings_json').notNull().default('{}'),
+  cardSize: text('card_size').notNull().default('standard'),
+  updatedAt: text('updated_at')
+    .notNull()
+    .default(sql`(datetime('now'))`),
+});

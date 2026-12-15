@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Printer, QrCode, ShoppingBag, TrendingUp } from 'lucide-react';
+import { Check, Copy, ExternalLink, Printer, QrCode, ShoppingBag, Sparkles, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EpicLoader } from '../../components/EpicLoader';
@@ -201,16 +201,22 @@ export function AdminHomePage() {
             alt="QR del Menú"
             className="mt-3 h-40 w-40 rounded-xl border border-stone-200 p-1.5"
           />
-          <div className="mt-3 flex gap-2">
+          <div className="mt-3 flex flex-wrap justify-center gap-2">
             <a
               href={qrImageUrl}
               download={`qr-${data.tenant?.slug || 'menu'}${qrTable ? `-mesa-${qrTable}` : ''}.png`}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-xl bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-200"
+              className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-200"
             >
               <Printer className="h-3.5 w-3.5" /> Descargar QR
             </a>
+            <Link
+              to="/admin/qr"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-orange-700"
+            >
+              <Sparkles className="h-3.5 w-3.5" /> Diseñar tarjeta QR
+            </Link>
           </div>
         </div>
       </div>

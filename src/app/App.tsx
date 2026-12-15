@@ -15,6 +15,7 @@ import { AdminHomePage } from './pages/admin/AdminHomePage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { AdminNotificationsPage } from './pages/admin/AdminNotificationsPage';
 import { AdminOrdersPage } from './pages/admin/AdminOrdersPage';
+import { AdminQrDesignerPage } from './pages/admin/AdminQrDesignerPage';
 import { AdminSettingsPage } from './pages/admin/AdminSettingsPage';
 import { AdminStaffPage } from './pages/admin/AdminStaffPage';
 import { CashierPage } from './pages/staff/CashierPage';
@@ -63,6 +64,7 @@ export function App() {
           <Route path="clientes" element={<AdminCustomersPage />} />
           <Route path="personal" element={<AdminStaffPage />} />
           <Route path="notificaciones" element={<AdminNotificationsPage />} />
+          <Route path="qr" element={<AdminQrDesignerPage />} />
           <Route path="ajustes" element={<AdminSettingsPage />} />
         </Route>
 
