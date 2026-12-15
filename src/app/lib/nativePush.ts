@@ -18,6 +18,11 @@ export function isStandalonePwa(): boolean {
 export async function initNativePushIfAvailable(): Promise<boolean> {
   if (!Capacitor.isNativePlatform()) return false;
 
+  // Evita crash fatal de Firebase en Android cuando aún no se configura google-services.json
+  if (import.meta.env.VITE_FCM_ENABLED !== 'true') {
+    return false;
+  }
+
   try {
     let perm = await PushNotifications.checkPermissions();
     if (perm.receive === 'prompt') {
