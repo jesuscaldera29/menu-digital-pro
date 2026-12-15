@@ -1,5 +1,20 @@
-import { Download, Edit3, FileSpreadsheet, Film, ImagePlus, Layers, Plus, Sparkles, Trash2, Upload, X } from 'lucide-react';
-import { useCallback, useEffect, useState } from 'react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  Edit3,
+  FileSpreadsheet,
+  Film,
+  ImagePlus,
+  Layers,
+  Plus,
+  Search,
+  Sparkles,
+  Trash2,
+  Upload,
+  X,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { apiFetch } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 import type { Category, ExtraGroup, MediaEffect, Product, ProductMediaItem } from '../../types';
@@ -46,6 +61,10 @@ export function AdminCatalogPage() {
   const [newMediaUrl, setNewMediaUrl] = useState('');
   const [newMediaType, setNewMediaType] = useState<'image' | 'video'>('image');
   const [uploading, setUploading] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [catFilter, setCatFilter] = useState<string>('all');
+  const [showProductForm, setShowProductForm] = useState(false);
+  const [showCategoriesPanel, setShowCategoriesPanel] = useState(false);
 
   // Mini modal para crear grupo de acompañantes sin salir de Agregar Producto
   const [showInlineExtraModal, setShowInlineExtraModal] = useState(false);
@@ -89,6 +108,7 @@ export function AdminCatalogPage() {
 
   function resetProdForm() {
     setEditingProdId(null);
+    setShowProductForm(false);
     setProdForm({
       name: '',
       categoryId: categories[0]?.id || '',
@@ -108,6 +128,7 @@ export function AdminCatalogPage() {
   function startEditProduct(p: Product) {
     setEditingProdId(p.id);
     setTab('products');
+    setShowProductForm(true);
     const existingMedia: ProductMediaItem[] =
       p.media && p.media.length > 0
         ? p.media
@@ -464,6 +485,43 @@ export function AdminCatalogPage() {
     e.target.value = '';
   }
 
+  const groupedProducts = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = products.filter((p) => {
+      if (catFilter !== 'all' && p.categoryId !== catFilter) return false;
+      if (q && !p.name.toLowerCase().includes(q) && !(p.description || '').toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+
+    const groups = categories
+      .map((cat) => ({
+        category: cat,
+        items: filtered.filter((p) => p.categoryId === cat.id),
+      }))
+      .filter((g) => g.items.length > 0);
+
+    const catIds = new Set(categories.map((c) => c.id));
+    const uncategorized = filtered.filter((p) => !catIds.has(p.categoryId));
+    if (uncategorized.length > 0) {
+      groups.push({
+        category: {
+          id: '__none',
+          name: 'Otras categorías',
+          slug: 'otras',
+          icon: '📦',
+          description: '',
+          imageUrl: '',
+          sortOrder: 999,
+          isActive: true,
+        },
+        items: uncategorized,
+      });
+    }
+    return groups;
+  }, [products, categories, searchQuery, catFilter]);
+
   if (loading) {
     return <div className="p-8 text-center text-sm text-stone-500">Cargando catálogo...</div>;
   }
@@ -514,93 +572,173 @@ export function AdminCatalogPage() {
 
       {tab === 'products' ? (
         <>
-          {/* Categorías */}
-          <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-            <h2 className="text-sm font-extrabold text-stone-900">Categorías</h2>
-            <form onSubmit={handleAddCategory} className="mt-3 flex gap-2">
-              <input
-                type="text"
-                value={newCatIcon}
-                onChange={(e) => setNewCatIcon(e.target.value)}
-                placeholder="🍔"
-                className="w-14 rounded-xl border border-stone-200 px-2 py-2 text-center text-sm"
-                title="Ícono o emoji"
-              />
-              <input
-                type="text"
-                value={newCatName}
-                onChange={(e) => setNewCatName(e.target.value)}
-                placeholder="Nueva categoría (ej. Hamburguesas)"
-                className="flex-1 rounded-xl border border-stone-200 px-3 py-2 text-sm focus:border-orange-500 focus:outline-none"
-              />
+          {/* Barra superior instintiva: Nuevo Producto + Categorías + Buscador */}
+          <section className="space-y-3 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100">
+            <div className="flex flex-wrap items-center gap-2">
               <button
-                type="submit"
-                className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-4 py-2 text-xs font-bold text-white"
+                type="button"
+                onClick={() => {
+                  if (showProductForm && !editingProdId) {
+                    setShowProductForm(false);
+                  } else {
+                    resetProdForm();
+                    setShowProductForm(true);
+                  }
+                }}
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-orange-700 sm:flex-none"
               >
-                <Plus className="h-4 w-4" /> {editingCatId ? 'Guardar' : 'Crear'}
+                <Plus className="h-4 w-4" />
+                {showProductForm && !editingProdId ? 'Cerrar formulario' : 'Nuevo Producto'}
               </button>
-              {editingCatId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingCatId(null);
-                    setNewCatName('');
-                    setNewCatIcon('🍽️');
-                  }}
-                  className="rounded-xl bg-stone-100 px-3 py-2 text-xs font-bold text-stone-600"
-                >
-                  Cancelar
-                </button>
-              )}
-            </form>
-            <div className="mt-3 flex flex-wrap gap-2">
-              {categories.map((cat) => (
-                <span
-                  key={cat.id}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700"
-                >
+
+              <button
+                type="button"
+                onClick={() => setShowCategoriesPanel((v) => !v)}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-stone-100 px-3.5 py-2 text-xs font-extrabold text-stone-800 hover:bg-stone-200"
+              >
+                <span>Categorías ({categories.length})</span>
+                {showCategoriesPanel ? (
+                  <ChevronUp className="h-3.5 w-3.5" />
+                ) : (
+                  <ChevronDown className="h-3.5 w-3.5" />
+                )}
+              </button>
+
+              <div className="relative min-w-[200px] flex-1">
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Buscar plato por nombre..."
+                  className="h-[42px] w-full rounded-xl border border-stone-200 bg-stone-50 pr-3 pl-9 text-xs font-semibold focus:border-orange-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Filtro rápido por categoría */}
+            <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                type="button"
+                onClick={() => setCatFilter('all')}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                  catFilter === 'all'
+                    ? 'bg-stone-900 text-white'
+                    : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                }`}
+              >
+                Todas ({products.length})
+              </button>
+              {categories.map((cat) => {
+                const count = products.filter((p) => p.categoryId === cat.id).length;
+                return (
                   <button
+                    key={cat.id}
                     type="button"
-                    onClick={() => {
-                      setEditingCatId(cat.id);
-                      setNewCatName(cat.name);
-                      setNewCatIcon(cat.icon || '🍽️');
-                    }}
-                    className="inline-flex items-center gap-1 hover:text-orange-600"
-                    title="Editar categoría"
+                    onClick={() => setCatFilter(cat.id)}
+                    className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                      catFilter === cat.id
+                        ? 'bg-orange-600 text-white'
+                        : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+                    }`}
                   >
-                    <span>{cat.icon || '🍽️'}</span>
-                    <span>{cat.name}</span>
+                    {cat.icon || '🍽️'} {cat.name} ({count})
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteCategory(cat.id)}
-                    className="ml-0.5 text-stone-400 hover:text-red-600"
-                    title="Eliminar categoría"
-                  >
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
+                );
+              })}
             </div>
           </section>
 
+          {/* Categorías (panel colapsable y 100% responsive en móvil) */}
+          {showCategoriesPanel && (
+            <section className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100 sm:p-5">
+              <h2 className="text-sm font-extrabold text-stone-900">Gestionar Categorías</h2>
+              <form onSubmit={handleAddCategory} className="mt-3 flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  value={newCatIcon}
+                  onChange={(e) => setNewCatIcon(e.target.value)}
+                  placeholder="🍔"
+                  className="h-[42px] w-14 shrink-0 rounded-xl border border-stone-200 px-2 text-center text-sm"
+                  title="Ícono o emoji"
+                />
+                <input
+                  type="text"
+                  value={newCatName}
+                  onChange={(e) => setNewCatName(e.target.value)}
+                  placeholder="Nueva categoría (ej. Hamburguesas)"
+                  className="h-[42px] min-w-[160px] flex-1 rounded-xl border border-stone-200 px-3 text-sm focus:border-orange-500 focus:outline-none"
+                />
+                <div className="flex w-full gap-2 sm:w-auto">
+                  <button
+                    type="submit"
+                    className="inline-flex h-[42px] flex-1 items-center justify-center gap-1 rounded-xl bg-stone-900 px-4 text-xs font-bold text-white sm:flex-none"
+                  >
+                    <Plus className="h-4 w-4" /> {editingCatId ? 'Guardar' : 'Crear'}
+                  </button>
+                  {editingCatId && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCatId(null);
+                        setNewCatName('');
+                        setNewCatIcon('🍽️');
+                      }}
+                      className="h-[42px] rounded-xl bg-stone-100 px-3 text-xs font-bold text-stone-600"
+                    >
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+              </form>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {categories.map((cat) => (
+                  <span
+                    key={cat.id}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1.5 text-xs font-semibold text-stone-700"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingCatId(cat.id);
+                        setNewCatName(cat.name);
+                        setNewCatIcon(cat.icon || '🍽️');
+                      }}
+                      className="inline-flex items-center gap-1 hover:text-orange-600"
+                      title="Editar categoría"
+                    >
+                      <span>{cat.icon || '🍽️'}</span>
+                      <span>{cat.name}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteCategory(cat.id)}
+                      className="ml-0.5 text-stone-400 hover:text-red-600"
+                      title="Eliminar categoría"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            </section>
+          )}
+
           {/* Crear / Editar Producto */}
-          <section className="rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-extrabold text-stone-900">
-                {editingProdId ? 'Editar Producto' : 'Agregar Producto'}
-              </h2>
-              {editingProdId && (
+          {showProductForm && (
+            <section className="rounded-2xl bg-white p-4 shadow-xs ring-1 ring-orange-200 sm:p-5">
+              <div className="flex items-center justify-between">
+                <h2 className="text-sm font-extrabold text-stone-900">
+                  {editingProdId ? 'Editar Producto' : 'Agregar Producto'}
+                </h2>
                 <button
                   type="button"
                   onClick={resetProdForm}
                   className="text-xs font-bold text-stone-500 hover:text-stone-900"
                 >
-                  Cancelar edición
+                  Cerrar
                 </button>
-              )}
-            </div>
+              </div>
 
             <form onSubmit={handleSaveProduct} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input
@@ -662,46 +800,50 @@ export function AdminCatalogPage() {
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-2">
-                  <select
-                    value={newMediaType}
-                    onChange={(e) => setNewMediaType(e.target.value as 'image' | 'video')}
-                    className="rounded-xl border border-stone-200 bg-white px-2.5 py-2 text-xs font-semibold"
-                  >
-                    <option value="image">Foto</option>
-                    <option value="video">Video</option>
-                  </select>
-                  <input
-                    type="text"
-                    value={newMediaUrl}
-                    onChange={(e) => setNewMediaUrl(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        addMediaUrlToProduct();
-                      }
-                    }}
-                    placeholder="Pega URL de foto, MP4 o YouTube y pulsa +"
-                    className="min-w-[180px] flex-1 rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={addMediaUrlToProduct}
-                    className="inline-flex items-center gap-1 rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white hover:bg-stone-800"
-                  >
-                    <Plus className="h-3.5 w-3.5" /> Agregar URL
-                  </button>
-                  <label className="flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white px-3 py-2 text-xs font-bold text-stone-700 hover:bg-stone-100">
-                    <Upload className="h-3.5 w-3.5 text-orange-600" />
-                    {uploading ? 'Subiendo...' : 'Subir fotos/videos'}
+                <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                  <div className="flex min-w-0 flex-1 gap-2">
+                    <select
+                      value={newMediaType}
+                      onChange={(e) => setNewMediaType(e.target.value as 'image' | 'video')}
+                      className="h-[42px] shrink-0 rounded-xl border border-stone-200 bg-white px-2.5 text-xs font-semibold"
+                    >
+                      <option value="image">Foto</option>
+                      <option value="video">Video</option>
+                    </select>
                     <input
-                      type="file"
-                      multiple
-                      accept="image/*,video/mp4,video/webm"
-                      onChange={handleUploadImage}
-                      className="hidden"
+                      type="text"
+                      value={newMediaUrl}
+                      onChange={(e) => setNewMediaUrl(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          addMediaUrlToProduct();
+                        }
+                      }}
+                      placeholder="URL de foto, MP4 o YouTube"
+                      className="h-[42px] min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3 text-xs"
                     />
-                  </label>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={addMediaUrlToProduct}
+                      className="inline-flex h-[42px] flex-1 items-center justify-center gap-1 rounded-xl bg-stone-900 px-3 text-xs font-bold text-white hover:bg-stone-800 sm:flex-none"
+                    >
+                      <Plus className="h-3.5 w-3.5" /> Agregar URL
+                    </button>
+                    <label className="flex h-[42px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-dashed border-stone-300 bg-white px-3 text-xs font-bold text-stone-700 hover:bg-stone-100 sm:flex-none">
+                      <Upload className="h-3.5 w-3.5 text-orange-600" />
+                      {uploading ? 'Subiendo...' : 'Subir fotos/videos'}
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*,video/mp4,video/webm"
+                        onChange={handleUploadImage}
+                        className="hidden"
+                      />
+                    </label>
+                  </div>
                 </div>
 
                 {prodForm.media.length > 0 && (
@@ -894,62 +1036,89 @@ export function AdminCatalogPage() {
               </button>
             </form>
           </section>
+          )}
 
-          {/* Lista de Productos */}
-          <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            {products.map((prod) => (
-              <div
-                key={prod.id}
-                className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-xs ring-1 ring-stone-100"
-              >
-                {prod.imageUrl ? (
-                  <img
-                    src={prod.imageUrl}
-                    alt={prod.name}
-                    className="h-16 w-16 shrink-0 rounded-xl object-cover"
-                  />
-                ) : (
-                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-[10px] text-stone-400">
-                    Sin foto
+          {/* Lista de Productos Organizada por Categorías */}
+          {groupedProducts.length === 0 ? (
+            <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500 ring-1 ring-stone-100">
+              {products.length === 0
+                ? 'Aún no tienes platos creados. Pulsa "+ Nuevo Producto" para comenzar.'
+                : 'No encontramos platos con ese filtro o búsqueda.'}
+            </div>
+          ) : (
+            <div className="space-y-5">
+              {groupedProducts.map(({ category, items }) => (
+                <section key={category.id} className="space-y-2.5">
+                  <div className="flex items-center justify-between px-1">
+                    <h3 className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
+                      <span>{category.icon || '🍽️'}</span>
+                      <span>{category.name}</span>
+                      <span className="rounded-full bg-stone-200/80 px-2 py-0.5 text-[11px] font-bold text-stone-600">
+                        {items.length}
+                      </span>
+                    </h3>
                   </div>
-                )}
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-bold text-stone-900">{prod.name}</p>
-                  <p className="text-xs font-semibold text-stone-600">
-                    {formatCOP(prod.basePrice)} COP
-                    {prod.variants.length > 0 && ` • ${prod.variants.length} var.`}
-                  </p>
-                  <div className="mt-1.5 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => toggleAvailability(prod)}
-                      className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                        prod.isAvailable
-                          ? 'bg-emerald-100 text-emerald-700'
-                          : 'bg-red-100 text-red-700'
-                      }`}
-                    >
-                      {prod.isAvailable ? 'Disponible' : 'Agotado'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => startEditProduct(prod)}
-                      className="rounded-lg p-1 text-stone-500 hover:bg-stone-100"
-                    >
-                      <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteProduct(prod.id)}
-                      className="rounded-lg p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    {items.map((prod) => (
+                      <div
+                        key={prod.id}
+                        className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-xs ring-1 ring-stone-100"
+                      >
+                        {prod.imageUrl ? (
+                          <img
+                            src={prod.imageUrl}
+                            alt={prod.name}
+                            className="h-16 w-16 shrink-0 rounded-xl object-cover"
+                          />
+                        ) : (
+                          <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-[10px] text-stone-400">
+                            Sin foto
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm font-bold text-stone-900">{prod.name}</p>
+                          <p className="text-xs font-semibold text-stone-600">
+                            {formatCOP(prod.basePrice)} COP
+                            {prod.variants.length > 0 && ` • ${prod.variants.length} var.`}
+                          </p>
+                          <div className="mt-1.5 flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => toggleAvailability(prod)}
+                              className={`rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                                prod.isAvailable
+                                  ? 'bg-emerald-100 text-emerald-700'
+                                  : 'bg-red-100 text-red-700'
+                              }`}
+                            >
+                              {prod.isAvailable ? 'Disponible' : 'Agotado'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => startEditProduct(prod)}
+                              className="rounded-lg p-1 text-stone-500 hover:bg-stone-100"
+                              title="Editar producto"
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => deleteProduct(prod.id)}
+                              className="rounded-lg p-1 text-stone-400 hover:bg-red-50 hover:text-red-600"
+                              title="Eliminar producto"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
-                </div>
-              </div>
-            ))}
-          </section>
+                </section>
+              ))}
+            </div>
+          )}
         </>
       ) : (
         /* TAB ACOMPAÑANTES / EXTRAS Y LÍMITES */
