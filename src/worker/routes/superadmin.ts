@@ -178,6 +178,21 @@ superadminRoutes.delete('/tenants/:id', async (c) => {
 });
 
 // --- MARCA Y LOGO PRINCIPAL DE LA PLATAFORMA (LOGIN) ---
+const DEFAULT_LANDING_CONFIG = {
+  heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
+  heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+  heroSubtitle:
+    'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
+  heroCtaText: 'Activar mi Menú Digital',
+  wompiUrl: '',
+  airtmInfo: '',
+  transferBankInfo: 'Nequi / Bancolombia / Davivienda',
+  enableWompi: true,
+  enableAirtm: true,
+  enableTransfer: true,
+  enableWhatsapp: true,
+};
+
 async function readPlatformBranding(media: R2Bucket) {
   const defaults = {
     appName: 'Menú Digital Pro',
@@ -189,6 +204,7 @@ async function readPlatformBranding(media: R2Bucket) {
     tiktokPixelId: '',
     paymentLinkUrl: '',
     monthlyPriceCop: 99000,
+    landingConfig: { ...DEFAULT_LANDING_CONFIG },
   };
   try {
     const obj = await media.get('platform/branding.json');
@@ -204,6 +220,7 @@ async function readPlatformBranding(media: R2Bucket) {
         tiktokPixelId: parsed.tiktokPixelId?.trim() || '',
         paymentLinkUrl: parsed.paymentLinkUrl?.trim() || '',
         monthlyPriceCop: Number(parsed.monthlyPriceCop) || 99000,
+        landingConfig: { ...DEFAULT_LANDING_CONFIG, ...(parsed.landingConfig || {}) },
       };
     }
   } catch {
@@ -283,6 +300,7 @@ superadminRoutes.patch('/branding', async (c) => {
     tiktokPixelId?: string;
     paymentLinkUrl?: string;
     monthlyPriceCop?: number;
+    landingConfig?: Partial<typeof DEFAULT_LANDING_CONFIG>;
   } | null;
   const current = await readPlatformBranding(c.env.MEDIA);
   const updated = {
@@ -303,6 +321,9 @@ superadminRoutes.patch('/branding', async (c) => {
       body?.monthlyPriceCop !== undefined && Number(body.monthlyPriceCop) > 0
         ? Math.round(Number(body.monthlyPriceCop))
         : current.monthlyPriceCop,
+    landingConfig: body?.landingConfig
+      ? { ...current.landingConfig, ...body.landingConfig }
+      : current.landingConfig,
   };
   await c.env.MEDIA.put('platform/branding.json', JSON.stringify(updated), {
     httpMetadata: { contentType: 'application/json', cacheControl: 'no-store' },

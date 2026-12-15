@@ -2,6 +2,7 @@ import { Bell, Check, CheckCircle2, ChefHat, Clock, Copy, MessageCircle, Package
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { BackButton } from '../components/BackButton';
+import { EpicLoader } from '../components/EpicLoader';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import { apiFetch } from '../lib/api';
 import { formatCOP, formatDateTime } from '../lib/format';
@@ -89,9 +90,11 @@ export function TrackingPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
-      </div>
+      <EpicLoader
+        variant="splash"
+        title="Buscando tu pedido..."
+        subtitle="Conectando con cocina en vivo"
+      />
     );
   }
 

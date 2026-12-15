@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { CartDrawer } from '../components/CartDrawer';
 import { CustomerPushPrompt } from '../components/CustomerPushPrompt';
+import { EpicLoader } from '../components/EpicLoader';
 import { ProductModal } from '../components/ProductModal';
 import { WelcomeHub } from '../components/WelcomeHub';
 import { useCart } from '../hooks/useCart';
@@ -65,9 +66,11 @@ export function MenuPage() {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
-      </div>
+      <EpicLoader
+        variant="menu"
+        title="Cargando carta y productos..."
+        subtitle="Preparando fotos, variaciones y precios en vivo"
+      />
     );
   }
 

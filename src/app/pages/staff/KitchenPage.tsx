@@ -13,6 +13,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BackButton } from '../../components/BackButton';
+import { EpicLoader } from '../../components/EpicLoader';
 import { PushAutoPrompt } from '../../components/PushAutoPrompt';
 import { apiFetch, setStoredToken } from '../../lib/api';
 import { formatDateTime } from '../../lib/format';
@@ -525,7 +526,12 @@ export function KitchenPage() {
       <main className="mx-auto max-w-6xl">
         <PushAutoPrompt />
         {loading ? (
-          <p className="p-10 text-center text-stone-400">Cargando comandas...</p>
+          <EpicLoader
+            variant="panel"
+            dark
+            title="Cargando comandas en cocina..."
+            subtitle="Sincronizando pedidos en vivo"
+          />
         ) : orders.length === 0 ? (
           <div className="rounded-3xl bg-stone-800 p-12 text-center text-stone-400">
             🍳 No hay comandas pendientes en cocina.

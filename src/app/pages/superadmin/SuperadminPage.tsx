@@ -70,6 +70,19 @@ export function SuperadminPage() {
     tiktokPixelId: string;
     paymentLinkUrl: string;
     monthlyPriceCop: number;
+    landingConfig: {
+      heroBadge: string;
+      heroTitle: string;
+      heroSubtitle: string;
+      heroCtaText: string;
+      wompiUrl: string;
+      airtmInfo: string;
+      transferBankInfo: string;
+      enableWompi: boolean;
+      enableAirtm: boolean;
+      enableTransfer: boolean;
+      enableWhatsapp: boolean;
+    };
   }>({
     appName: 'Menú Digital Pro',
     logoUrl: null,
@@ -80,6 +93,20 @@ export function SuperadminPage() {
     tiktokPixelId: '',
     paymentLinkUrl: '',
     monthlyPriceCop: 99000,
+    landingConfig: {
+      heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
+      heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+      heroSubtitle:
+        'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
+      heroCtaText: 'Activar mi Menú Digital',
+      wompiUrl: '',
+      airtmInfo: '',
+      transferBankInfo: 'Nequi / Bancolombia / Davivienda',
+      enableWompi: true,
+      enableAirtm: true,
+      enableTransfer: true,
+      enableWhatsapp: true,
+    },
   });
   const [appNameDraft, setAppNameDraft] = useState('Menú Digital Pro');
   const [apkVersionDraft, setApkVersionDraft] = useState('1.1.0');
@@ -89,6 +116,18 @@ export function SuperadminPage() {
     tiktokPixelId: '',
     paymentLinkUrl: '',
     monthlyPriceCop: 99000,
+    heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
+    heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+    heroSubtitle:
+      'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
+    heroCtaText: 'Activar mi Menú Digital',
+    wompiUrl: '',
+    airtmInfo: '',
+    transferBankInfo: 'Nequi / Bancolombia / Davivienda',
+    enableWompi: true,
+    enableAirtm: true,
+    enableTransfer: true,
+    enableWhatsapp: true,
   });
   const [leads, setLeads] = useState<
     Array<{
@@ -110,17 +149,7 @@ export function SuperadminPage() {
     Promise.all([
       apiFetch<typeof stats>('/api/superadmin/stats'),
       apiFetch<{ tenants: TenantRow[] }>('/api/superadmin/tenants'),
-      apiFetch<typeof branding>('/api/public/platform').catch(() => ({
-        appName: 'Menú Digital Pro',
-        logoUrl: null,
-        apkUrl: null,
-        apkVersion: '1.1.0',
-        salesWhatsapp: '573000000000',
-        metaPixelId: '',
-        tiktokPixelId: '',
-        paymentLinkUrl: '',
-        monthlyPriceCop: 99000,
-      })),
+      apiFetch<typeof branding>('/api/public/platform').catch(() => branding),
       apiFetch<{ leads: typeof leads }>('/api/superadmin/leads').catch(() => ({ leads: [] })),
     ])
       .then(([s, t, b, l]) => {
@@ -135,6 +164,23 @@ export function SuperadminPage() {
           tiktokPixelId: b.tiktokPixelId || '',
           paymentLinkUrl: b.paymentLinkUrl || '',
           monthlyPriceCop: b.monthlyPriceCop || 99000,
+          heroBadge:
+            b.landingConfig?.heroBadge || 'Menú Digital Administrable • 0% comisiones por pedido',
+          heroTitle:
+            b.landingConfig?.heroTitle ||
+            'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+          heroSubtitle:
+            b.landingConfig?.heroSubtitle ||
+            'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
+          heroCtaText: b.landingConfig?.heroCtaText || 'Activar mi Menú Digital',
+          wompiUrl: b.landingConfig?.wompiUrl || '',
+          airtmInfo: b.landingConfig?.airtmInfo || '',
+          transferBankInfo:
+            b.landingConfig?.transferBankInfo || 'Nequi / Bancolombia / Davivienda',
+          enableWompi: b.landingConfig?.enableWompi ?? true,
+          enableAirtm: b.landingConfig?.enableAirtm ?? true,
+          enableTransfer: b.landingConfig?.enableTransfer ?? true,
+          enableWhatsapp: b.landingConfig?.enableWhatsapp ?? true,
         });
         setLeads(l.leads || []);
       })
@@ -320,6 +366,19 @@ export function SuperadminPage() {
           tiktokPixelId: marketingDraft.tiktokPixelId,
           paymentLinkUrl: marketingDraft.paymentLinkUrl,
           monthlyPriceCop: Number(marketingDraft.monthlyPriceCop) || 99000,
+          landingConfig: {
+            heroBadge: marketingDraft.heroBadge,
+            heroTitle: marketingDraft.heroTitle,
+            heroSubtitle: marketingDraft.heroSubtitle,
+            heroCtaText: marketingDraft.heroCtaText,
+            wompiUrl: marketingDraft.wompiUrl,
+            airtmInfo: marketingDraft.airtmInfo,
+            transferBankInfo: marketingDraft.transferBankInfo,
+            enableWompi: marketingDraft.enableWompi,
+            enableAirtm: marketingDraft.enableAirtm,
+            enableTransfer: marketingDraft.enableTransfer,
+            enableWhatsapp: marketingDraft.enableWhatsapp,
+          },
         }),
       });
       setBranding(updated);
@@ -577,12 +636,101 @@ export function SuperadminPage() {
                 placeholder="TikTok Ads Pixel ID (ej. C1234ABCD)"
                 className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
               />
+              <input
+                type="text"
+                value={marketingDraft.wompiUrl}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, wompiUrl: e.target.value })
+                }
+                placeholder="Link Wompi (Nequi/Bancolombia/Davivienda/PSE)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.airtmInfo}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, airtmInfo: e.target.value })
+                }
+                placeholder="Usuario/Link Airtm (opcional)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.transferBankInfo}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, transferBankInfo: e.target.value })
+                }
+                placeholder="Cuentas Nequi / Bancolombia / Davivienda"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs sm:col-span-2"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <input
+                type="text"
+                value={marketingDraft.heroBadge}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, heroBadge: e.target.value })
+                }
+                placeholder="Gancho superior (Badge)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.heroCtaText}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, heroCtaText: e.target.value })
+                }
+                placeholder="Texto botón principal (CTA)"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs"
+              />
+              <input
+                type="text"
+                value={marketingDraft.heroTitle}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, heroTitle: e.target.value })
+                }
+                placeholder="Título principal de la Landing"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs sm:col-span-2"
+              />
+              <textarea
+                rows={2}
+                value={marketingDraft.heroSubtitle}
+                onChange={(e) =>
+                  setMarketingDraft({ ...marketingDraft, heroSubtitle: e.target.value })
+                }
+                placeholder="Subtítulo de la Landing"
+                className="rounded-lg border border-stone-200 bg-white px-3 py-2 text-xs sm:col-span-2"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
+              <div className="flex flex-wrap gap-3">
+                {[
+                  { key: 'enableWompi', label: 'Wompi' },
+                  { key: 'enableAirtm', label: 'Airtm' },
+                  { key: 'enableTransfer', label: 'Nequi/Bancolombia/Davivienda' },
+                  { key: 'enableWhatsapp', label: 'WhatsApp directo' },
+                ].map((opt) => (
+                  <label key={opt.key} className="inline-flex items-center gap-1.5 font-semibold text-stone-700">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(marketingDraft[opt.key as keyof typeof marketingDraft])}
+                      onChange={(e) =>
+                        setMarketingDraft({ ...marketingDraft, [opt.key]: e.target.checked })
+                      }
+                      className="accent-orange-600"
+                    />
+                    {opt.label}
+                  </label>
+                ))}
+              </div>
               <button
                 type="submit"
                 disabled={brandingBusy}
-                className="rounded-lg bg-stone-900 px-3 py-2 text-xs font-extrabold text-white hover:bg-stone-800"
+                className="rounded-lg bg-stone-900 px-4 py-2 text-xs font-extrabold text-white hover:bg-stone-800"
               >
-                Guardar Ventas y Píxeles
+                Guardar Landing, Pagos y Píxeles
               </button>
             </div>
           </form>

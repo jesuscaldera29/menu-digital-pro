@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChefHat,
   Clock,
+  CreditCard,
   ExternalLink,
   Flame,
   Globe,
@@ -26,6 +27,20 @@ import { apiFetch } from '../lib/api';
 import { formatCOP } from '../lib/format';
 import { initAdPixels, trackPixelEvent } from '../lib/pixels';
 
+interface LandingConfig {
+  heroBadge: string;
+  heroTitle: string;
+  heroSubtitle: string;
+  heroCtaText: string;
+  wompiUrl: string;
+  airtmInfo: string;
+  transferBankInfo: string;
+  enableWompi: boolean;
+  enableAirtm: boolean;
+  enableTransfer: boolean;
+  enableWhatsapp: boolean;
+}
+
 interface PlatformInfo {
   appName: string;
   logoUrl: string | null;
@@ -36,9 +51,26 @@ interface PlatformInfo {
   tiktokPixelId: string;
   paymentLinkUrl: string;
   monthlyPriceCop: number;
+  landingConfig?: LandingConfig;
 }
 
+const DEFAULT_LANDING: LandingConfig = {
+  heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
+  heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+  heroSubtitle:
+    'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
+  heroCtaText: 'Activar mi Menú Digital',
+  wompiUrl: '',
+  airtmInfo: '',
+  transferBankInfo: 'Nequi / Bancolombia / Davivienda',
+  enableWompi: true,
+  enableAirtm: true,
+  enableTransfer: true,
+  enableWhatsapp: true,
+};
+
 type MockupTab = 'hub' | 'tracking' | 'kitchen';
+type PaymentChoice = 'wompi' | 'airtm' | 'transfer' | 'whatsapp';
 
 export function LandingPage() {
   const [platform, setPlatform] = useState<PlatformInfo>({
@@ -51,10 +83,12 @@ export function LandingPage() {
     tiktokPixelId: '',
     paymentLinkUrl: '',
     monthlyPriceCop: 99000,
+    landingConfig: DEFAULT_LANDING,
   });
 
   const [activeTab, setActiveTab] = useState<MockupTab>('hub');
   const [modalMode, setModalMode] = useState<'buy' | 'contact' | null>(null);
+  const [payChoice, setPayChoice] = useState<PaymentChoice>('wompi');
   const [leadForm, setLeadForm] = useState({
     businessName: '',
     contactName: '',
@@ -70,7 +104,7 @@ export function LandingPage() {
     apiFetch<PlatformInfo>('/api/public/platform')
       .then((res) => {
         setPlatform(res);
-        document.title = `${res.appName} — Menú Digital, QR Mesas y Cocina por Voz`;
+        document.title = `${res.appName} — Menú Digital Administrable`;
         initAdPixels(res.metaPixelId, res.tiktokPixelId);
         trackPixelEvent('ViewContent', {
           content_name: res.appName,
@@ -81,9 +115,11 @@ export function LandingPage() {
       .catch(() => {});
   }, []);
 
+  const cfg = { ...DEFAULT_LANDING, ...(platform.landingConfig || {}) };
   const price = platform.monthlyPriceCop || 99000;
   const cleanWa = (platform.salesWhatsapp || '573000000000').replace(/[^\d]/g, '');
   const waPhone = cleanWa.startsWith('57') || cleanWa.length > 10 ? cleanWa : `57${cleanWa}`;
+  const wompiLink = cfg.wompiUrl || platform.paymentLinkUrl;
 
   function buildSalesWaUrl(customText?: string) {
     const text =
@@ -96,6 +132,12 @@ export function LandingPage() {
     setLeadSent(false);
     setLeadError(null);
     setModalMode(mode);
+    if (mode === 'contact') setPayChoice('whatsapp');
+    else if (cfg.enableWompi) setPayChoice('wompi');
+    else if (cfg.enableTransfer) setPayChoice('transfer');
+    else if (cfg.enableAirtm) setPayChoice('airtm');
+    else setPayChoice('whatsapp');
+
     trackPixelEvent(mode === 'buy' ? 'InitiateCheckout' : 'Lead', {
       value: price,
       currency: 'COP',
@@ -119,7 +161,7 @@ export function LandingPage() {
       trackPixelEvent(modalMode === 'buy' ? 'Purchase' : 'Lead', {
         value: price,
         currency: 'COP',
-        content_name: leadForm.businessName,
+        content_name: `${leadForm.businessName} (${payChoice})`,
       });
       setLeadSent(true);
     } catch (err) {
@@ -132,7 +174,7 @@ export function LandingPage() {
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
       {/* Navbar Sticky */}
-      <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-white/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-stone-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             {platform.logoUrl ? (
@@ -153,16 +195,16 @@ export function LandingPage() {
 
           <nav className="hidden items-center gap-6 text-xs font-bold text-stone-600 md:flex">
             <a href="#modulos" className="hover:text-orange-600">
-              Módulos
+              Funciones
             </a>
             <a href="#comparativa" className="hover:text-orange-600">
               Comparativa
             </a>
             <a href="#precio" className="hover:text-orange-600">
-              Precio
+              Precio y Pagos
             </a>
             <Link to="/demo" className="text-orange-600 hover:underline">
-              Ver Demo en Vivo
+              Probar Demo
             </Link>
           </nav>
 
@@ -193,18 +235,32 @@ export function LandingPage() {
           {/* Copy de ventas */}
           <div className="lg:col-span-6">
             <div className="inline-flex items-center gap-2 rounded-full border border-orange-400/30 bg-orange-500/15 px-3.5 py-1.5 text-xs font-extrabold text-orange-300">
-              <Sparkles className="h-3.5 w-3.5" /> 0% comisiones por pedido • Tu propio enlace /tu-negocio
+              <Sparkles className="h-3.5 w-3.5" /> {cfg.heroBadge}
             </div>
 
             <h1 className="mt-5 text-3xl leading-tight font-black tracking-tight sm:text-5xl">
-              Vende directo sin comisiones: Menú QR, Cocina por Voz y Domicilios en vivo
+              {cfg.heroTitle}
             </h1>
 
             <p className="mt-4 text-base leading-relaxed text-stone-300 sm:text-lg">
-              Digitaliza tu restaurante completo en 24 horas: pedidos web por WhatsApp, QR en cada
-              mesa, meseros, cocina manos libres, caja, repartidores y alertas push en Android e
-              iPhone.
+              {cfg.heroSubtitle}
             </p>
+
+            {/* Tarjetas métricas rápidas (estilo Datos Medidos) */}
+            <div className="mt-6 grid grid-cols-3 gap-2.5">
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center backdrop-blur-xs">
+                <p className="text-xl font-black text-emerald-400">0%</p>
+                <p className="text-[11px] font-semibold text-stone-300">Comisión por venta</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center backdrop-blur-xs">
+                <p className="text-xl font-black text-orange-400">24h</p>
+                <p className="text-[11px] font-semibold text-stone-300">Listo para vender</p>
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-3 text-center backdrop-blur-xs">
+                <p className="text-xl font-black text-amber-300">6 en 1</p>
+                <p className="text-[11px] font-semibold text-stone-300">Módulos en vivo</p>
+              </div>
+            </div>
 
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
               <button
@@ -212,7 +268,7 @@ export function LandingPage() {
                 onClick={() => openModal('buy')}
                 className="inline-flex items-center justify-center gap-2 rounded-2xl bg-orange-600 px-6 py-4 text-sm font-black text-white shadow-lg shadow-orange-600/30 transition hover:bg-orange-500 active:scale-[0.99]"
               >
-                Activar por {formatCOP(price)}/mes <ArrowRight className="h-4 w-4" />
+                {cfg.heroCtaText} • {formatCOP(price)}/mes <ArrowRight className="h-4 w-4" />
               </button>
               <Link
                 to="/demo"
@@ -222,17 +278,10 @@ export function LandingPage() {
               </Link>
             </div>
 
-            <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs font-semibold text-stone-300">
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Sin permanencia
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" /> App Android + iPhone PWA
-              </span>
-              <span className="flex items-center gap-1.5">
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" /> Soporte por WhatsApp
-              </span>
-            </div>
+            <p className="mt-4 text-xs font-semibold text-stone-400">
+              ✓ Sin cuenta obligatoria para tus clientes • ✓ App Android APK + iPhone PWA • ✓
+              Pagos vía Wompi, Airtm, Nequi o Bancolombia
+            </p>
           </div>
 
           {/* Visual 1:1 interactivo fiel al sistema real */}
@@ -274,7 +323,6 @@ export function LandingPage() {
                 </button>
               </div>
 
-              {/* Marco de teléfono con UI idéntica a la app real */}
               <div className="overflow-hidden rounded-[2.2rem] border-4 border-stone-700 bg-stone-100 text-stone-900 shadow-2xl">
                 {activeTab === 'hub' && (
                   <div className="bg-stone-50 pb-5">
@@ -421,35 +469,80 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* ROI / DOLOR */}
-      <section className="border-b border-stone-200 bg-white px-4 py-8 sm:px-6">
-        <div className="mx-auto flex max-w-5xl flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
-          <div>
-            <p className="text-xs font-extrabold uppercase tracking-wider text-orange-600">
-              Ahorro inmediato desde el primer mes
-            </p>
-            <h2 className="mt-1 text-lg font-black text-stone-900 sm:text-xl">
-              ¿Regalas el 25% de tus pedidos a plataformas externas?
+      {/* PERFIL DEL SISTEMA CON BARRAS VISUALES (UX Clara) */}
+      <section className="border-b border-stone-200 bg-white px-4 py-12 sm:px-6">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 items-center gap-8 md:grid-cols-12">
+          <div className="md:col-span-6">
+            <span className="text-xs font-extrabold uppercase tracking-wider text-orange-600">
+              Diseñado para vender más sin fricción
+            </span>
+            <h2 className="mt-1 text-2xl font-black text-stone-900">
+              Todo claro para ti y para tus clientes
             </h2>
+            <ul className="mt-4 space-y-2.5 text-sm text-stone-700">
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  <strong>100% administrable:</strong> edita precios, fotos, agotados y horarios en
+                  segundos desde tu celular.
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  <strong>Sin cuenta obligatoria:</strong> tu cliente pide en 3 clics sin bajar
+                  apps ni crear contraseñas.
+                </span>
+              </li>
+              <li className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  <strong>Operación completa:</strong> Mesero, Cocina por Voz, Caja y Repartidor
+                  conectados en vivo.
+                </span>
+              </li>
+            </ul>
           </div>
-          <div className="rounded-2xl bg-orange-50 px-5 py-3 text-sm font-extrabold text-orange-800 ring-1 ring-orange-200">
-            Aquí pagas <span className="text-orange-600">{formatCOP(price)}/mes fijo</span> • Ventas
-            ilimitadas
+
+          <div className="rounded-3xl bg-stone-50 p-6 ring-1 ring-stone-200/80 md:col-span-6">
+            <p className="mb-4 text-xs font-extrabold uppercase tracking-wider text-stone-500">
+              Rendimiento del sistema en tu restaurante
+            </p>
+            <div className="space-y-4">
+              {[
+                { label: 'Ahorro en comisiones', value: '100% tuyo', pct: '100%' },
+                { label: 'Velocidad de pedido QR/Web', value: '3 clics', pct: '95%' },
+                { label: 'Control desde el celular', value: 'Total', pct: '100%' },
+              ].map((bar) => (
+                <div key={bar.label}>
+                  <div className="mb-1 flex justify-between text-xs font-bold">
+                    <span className="text-stone-700">{bar.label}</span>
+                    <span className="text-orange-600">{bar.value}</span>
+                  </div>
+                  <div className="h-2.5 overflow-hidden rounded-full bg-stone-200">
+                    <div
+                      style={{ width: bar.pct }}
+                      className="h-full rounded-full bg-gradient-to-r from-orange-500 to-emerald-500"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
 
-      {/* MÓDULOS */}
+      {/* MÓDULOS COMPLETOS */}
       <section id="modulos" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div className="mx-auto max-w-2xl text-center">
           <span className="rounded-full bg-orange-100 px-3 py-1 text-xs font-extrabold text-orange-700">
-            Todo conectado en tiempo real
+            Explicación completa de funciones
           </span>
           <h2 className="mt-3 text-2xl font-black tracking-tight text-stone-900 sm:text-4xl">
-            Todo lo que tu restaurante necesita en un solo lugar
+            Todo lo que incluye tu Menú Digital Administrable
           </h2>
           <p className="mt-2 text-sm text-stone-600 sm:text-base">
-            Cada área de tu negocio sincronizada al instante, desde la mesa hasta el domicilio.
+            Cada herramienta pensada para que vendas más en mesa, para recoger y a domicilio.
           </p>
         </div>
 
@@ -459,37 +552,37 @@ export function LandingPage() {
               icon: QrCode,
               color: 'bg-orange-100 text-orange-600',
               title: 'QR por Mesas + Hub de Bienvenida',
-              desc: 'Tus clientes escanean el QR, ven el menú, llaman al mesero, piden la cuenta, ven el WiFi o califican en Google Maps.',
+              desc: 'Tus clientes escanean el QR de la mesa, ven el menú, llaman al mesero, piden la cuenta, se conectan al WiFi o te califican en Google Maps.',
             },
             {
               icon: MessageCircle,
               color: 'bg-emerald-100 text-emerald-600',
               title: 'Pedidos Web + WhatsApp + Tracking',
-              desc: 'Recibe pedidos a domicilio o para recoger con variaciones, extras, cupones y seguimiento en vivo sin registros forzados.',
+              desc: 'Variaciones, tamaños, toppings con límite, cupones de descuento, pantalla de éxito y enlace temporal de seguimiento en vivo + envío a WhatsApp.',
             },
             {
               icon: Mic,
               color: 'bg-blue-100 text-blue-600',
               title: 'Cocina KDS con Control por Voz',
-              desc: 'Tus cocineros no tocan la pantalla con las manos sucias: solo dicen "cocina listo mesa 3" y cada uno configura sus comandos.',
+              desc: 'Tus cocineros no tocan la pantalla con las manos sucias: dicen "cocina listo mesa 3" y cada usuario personaliza sus propios comandos.',
             },
             {
               icon: UtensilsCrossed,
               color: 'bg-amber-100 text-amber-700',
               title: 'Meseros y Caja Sincronizados',
-              desc: 'Mapa de mesas en vivo para tomar pedidos, sumar productos a la misma mesa y cobrar en Caja con cálculo automático de devuelta.',
+              desc: 'Mapa de mesas en vivo para tomar pedidos, sumar productos a la cuenta abierta y cobrar en Caja con cálculo automático de devuelta en COP.',
             },
             {
               icon: Truck,
               color: 'bg-purple-100 text-purple-600',
               title: 'Portal Repartidor + Push Real',
-              desc: 'Notificaciones push con sonido en Android (APK) y iPhone (PWA) para tu equipo y para clientes cuando su pedido cambia.',
+              desc: 'Notificaciones push con sonido en Android (APK) y iPhone (PWA) para tu equipo y para clientes cuando su pedido cambia de estado.',
             },
             {
               icon: Globe,
               color: 'bg-stone-200 text-stone-800',
               title: 'Enlace corto o Dominio Propio',
-              desc: 'Tu restaurante obtiene su enlace limpio (/tu-negocio) o puede conectar su propio dominio (.com) para posicionarse en Google.',
+              desc: 'Tu restaurante obtiene su enlace corto (/tu-negocio) editable o conecta su propio dominio (.com) independiente para posicionarse en Google.',
             },
           ].map((feat) => {
             const Icon = feat.icon;
@@ -563,11 +656,11 @@ export function LandingPage() {
         </div>
       </section>
 
-      {/* PRECIO */}
+      {/* PRECIO Y MÉTODOS DE PAGO */}
       <section id="precio" className="mx-auto max-w-4xl px-4 py-16 sm:px-6">
         <div className="overflow-hidden rounded-3xl bg-white shadow-xl ring-1 ring-stone-200">
           <div className="bg-orange-600 px-6 py-4 text-center text-xs font-extrabold uppercase tracking-wider text-white">
-            Plan Único Todo Incluido • Sin sorpresas ni costos ocultos
+            Plan Único Todo Incluido • Sin permanencia ni comisiones por venta
           </div>
           <div className="grid grid-cols-1 gap-8 p-6 sm:p-10 md:grid-cols-12 md:items-center">
             <div className="md:col-span-7">
@@ -582,7 +675,7 @@ export function LandingPage() {
 
               <ul className="mt-6 grid grid-cols-1 gap-2.5 text-sm text-stone-700 sm:grid-cols-2">
                 {[
-                  'Menú Digital ilimitado',
+                  'Menú Digital administrable',
                   'QR por cada mesa',
                   'Pedidos web y WhatsApp',
                   'Cocina KDS con Voz',
@@ -597,6 +690,20 @@ export function LandingPage() {
                   </li>
                 ))}
               </ul>
+
+              <div className="mt-5 flex flex-wrap gap-1.5 text-[11px] font-bold text-stone-600">
+                {cfg.enableWompi && (
+                  <span className="rounded-lg bg-stone-100 px-2.5 py-1">💳 Wompi (PSE/Tarjetas)</span>
+                )}
+                {cfg.enableTransfer && (
+                  <span className="rounded-lg bg-stone-100 px-2.5 py-1">
+                    🏦 Nequi • Bancolombia • Davivienda
+                  </span>
+                )}
+                {cfg.enableAirtm && (
+                  <span className="rounded-lg bg-stone-100 px-2.5 py-1">🌐 Airtm</span>
+                )}
+              </div>
             </div>
 
             <div className="space-y-3 rounded-2xl bg-stone-50 p-5 ring-1 ring-stone-200/80 md:col-span-5">
@@ -622,7 +729,7 @@ export function LandingPage() {
               </Link>
               <p className="text-center text-[11px] text-stone-400">
                 <ShieldCheck className="mr-1 inline h-3.5 w-3.5" />
-                Activación rápida • Cancela cuando quieras
+                Sin cuenta obligatoria • Activación rápida
               </p>
             </div>
           </div>
@@ -645,8 +752,8 @@ export function LandingPage() {
               a: 'Cero comisiones. Pagas solo tu mensualidad fija de ' + formatCOP(price) + ' COP.',
             },
             {
-              q: '¿Cómo funciona la app en iPhone y Android?',
-              a: 'En Android puedes instalar el APK nativo desde /descargar y en iPhone agregas la PWA a tu pantalla de inicio con alertas push reales.',
+              q: '¿Cómo puedo pagar mi mensualidad?',
+              a: 'Puedes pagar por Wompi (Nequi, Bancolombia, Davivienda, PSE, tarjetas), transferencia directa o Airtm.',
             },
             {
               q: '¿Puedo tener mi propio dominio (.com)?',
@@ -690,19 +797,22 @@ export function LandingPage() {
         <MessageCircle className="h-4 w-4" /> WhatsApp Ventas
       </a>
 
-      {/* Modal de Compra / Contacto */}
+      {/* Modal de Compra / Contacto en 3 Pasos (Sin cuenta obligatoria, sin desplegables) */}
       {modalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl">
+          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-3xl bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <h3 className="text-lg font-black text-stone-900">
+                <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
+                  Sin cuenta obligatoria
+                </span>
+                <h3 className="mt-1 text-lg font-black text-stone-900">
                   {modalMode === 'buy'
                     ? `Activar ${platform.appName}`
                     : 'Solicitar contacto / asesoría'}
                 </h3>
-                <p className="mt-0.5 text-xs text-stone-500">
-                  Plan mensual {formatCOP(price)} COP • Sin permanencia
+                <p className="text-xs text-stone-500">
+                  Plan mensual {formatCOP(price)} COP • 0% comisiones
                 </p>
               </div>
               <button
@@ -715,80 +825,164 @@ export function LandingPage() {
             </div>
 
             {leadSent ? (
-              <div className="mt-5 space-y-4 text-center">
+              <div className="mt-5 space-y-3 text-center">
                 <CheckCircle2 className="mx-auto h-12 w-12 text-emerald-500" />
                 <div>
                   <p className="text-base font-extrabold text-stone-900">
-                    ¡Solicitud registrada con éxito!
+                    ¡Paso 3: Completa tu activación!
                   </p>
                   <p className="mt-1 text-xs text-stone-500">
-                    Ya guardamos los datos de <strong>{leadForm.businessName}</strong>. Elige cómo
-                    quieres continuar:
+                    Registramos a <strong>{leadForm.businessName}</strong>. Usa el medio elegido:
                   </p>
                 </div>
 
-                {platform.paymentLinkUrl && (
+                {payChoice === 'wompi' && wompiLink && (
                   <a
-                    href={platform.paymentLinkUrl}
+                    href={wompiLink}
                     target="_blank"
                     rel="noreferrer"
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 py-3.5 text-sm font-extrabold text-white hover:bg-orange-700"
                   >
-                    <Smartphone className="h-4 w-4" /> Pagar {formatCOP(price)} en línea
+                    <CreditCard className="h-4 w-4" /> Pagar {formatCOP(price)} en Wompi
                   </a>
+                )}
+
+                {payChoice === 'airtm' && cfg.airtmInfo && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-left text-xs text-blue-900">
+                    <p className="font-extrabold">Pago por Airtm:</p>
+                    <p className="mt-0.5 break-all">{cfg.airtmInfo}</p>
+                  </div>
+                )}
+
+                {payChoice === 'transfer' && cfg.transferBankInfo && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-left text-xs text-amber-900">
+                    <p className="font-extrabold">Datos para transferencia (Nequi / Bancos):</p>
+                    <p className="mt-0.5 whitespace-pre-line">{cfg.transferBankInfo}</p>
+                  </div>
                 )}
 
                 <a
                   href={buildSalesWaUrl(
-                    `Hola! Acabo de registrar mi negocio "${leadForm.businessName}" (${leadForm.city || 'Colombia'}) para activar ${platform.appName} (${formatCOP(price)}/mes). Mi WhatsApp es ${leadForm.phone}.`,
+                    `Hola! Quiero activar ${platform.appName} (${formatCOP(price)}/mes) para "${leadForm.businessName}" (${leadForm.city || 'Colombia'}). Medio elegido: ${payChoice.toUpperCase()}. Mi WhatsApp: ${leadForm.phone}.`,
                   )}
                   target="_blank"
                   rel="noreferrer"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 py-3.5 text-sm font-extrabold text-white hover:bg-emerald-500"
                 >
-                  <MessageCircle className="h-4 w-4" /> Finalizar activación por WhatsApp
+                  <MessageCircle className="h-4 w-4" /> Enviar comprobante / Activar por WhatsApp
                 </a>
               </div>
             ) : (
-              <form onSubmit={handleLeadSubmit} className="mt-4 space-y-3">
-                <input
-                  type="text"
-                  required
-                  value={leadForm.businessName}
-                  onChange={(e) => setLeadForm({ ...leadForm, businessName: e.target.value })}
-                  placeholder="Nombre de tu restaurante / negocio *"
-                  className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
-                />
-                <input
-                  type="text"
-                  value={leadForm.contactName}
-                  onChange={(e) => setLeadForm({ ...leadForm, contactName: e.target.value })}
-                  placeholder="Tu nombre"
-                  className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
-                />
-                <input
-                  type="tel"
-                  required
-                  value={leadForm.phone}
-                  onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })}
-                  placeholder="Tu WhatsApp (ej. 3001234567) *"
-                  className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
-                />
-                <div className="grid grid-cols-2 gap-2.5">
-                  <input
-                    type="email"
-                    value={leadForm.email}
-                    onChange={(e) => setLeadForm({ ...leadForm, email: e.target.value })}
-                    placeholder="Correo (opcional)"
-                    className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
-                  />
-                  <input
-                    type="text"
-                    value={leadForm.city}
-                    onChange={(e) => setLeadForm({ ...leadForm, city: e.target.value })}
-                    placeholder="Ciudad"
-                    className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
-                  />
+              <form onSubmit={handleLeadSubmit} className="mt-4 space-y-4">
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-stone-800">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
+                      1
+                    </span>
+                    Datos de tu restaurante
+                  </p>
+                  <div className="space-y-2.5">
+                    <input
+                      type="text"
+                      required
+                      value={leadForm.businessName}
+                      onChange={(e) => setLeadForm({ ...leadForm, businessName: e.target.value })}
+                      placeholder="Nombre de tu restaurante / negocio *"
+                      className="w-full rounded-xl border border-stone-200 px-3.5 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
+                    />
+                    <div className="grid grid-cols-2 gap-2">
+                      <input
+                        type="tel"
+                        required
+                        value={leadForm.phone}
+                        onChange={(e) => setLeadForm({ ...leadForm, phone: e.target.value })}
+                        placeholder="WhatsApp *"
+                        className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
+                      />
+                      <input
+                        type="text"
+                        value={leadForm.city}
+                        onChange={(e) => setLeadForm({ ...leadForm, city: e.target.value })}
+                        placeholder="Ciudad"
+                        className="w-full rounded-xl border border-stone-200 px-3 py-2.5 text-sm focus:border-orange-500 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <p className="mb-2 flex items-center gap-1.5 text-xs font-extrabold text-stone-800">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-[10px] text-white">
+                      2
+                    </span>
+                    Elige cómo quieres pagar o activar
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 text-xs">
+                    {cfg.enableWompi && (
+                      <button
+                        type="button"
+                        onClick={() => setPayChoice('wompi')}
+                        className={`rounded-xl border p-2.5 text-left font-bold transition ${
+                          payChoice === 'wompi'
+                            ? 'border-orange-500 bg-orange-50 text-orange-800 ring-1 ring-orange-500'
+                            : 'border-stone-200 text-stone-700'
+                        }`}
+                      >
+                        💳 Wompi
+                        <span className="block text-[10px] font-normal text-stone-500">
+                          Nequi, PSE, Tarjetas
+                        </span>
+                      </button>
+                    )}
+                    {cfg.enableTransfer && (
+                      <button
+                        type="button"
+                        onClick={() => setPayChoice('transfer')}
+                        className={`rounded-xl border p-2.5 text-left font-bold transition ${
+                          payChoice === 'transfer'
+                            ? 'border-orange-500 bg-orange-50 text-orange-800 ring-1 ring-orange-500'
+                            : 'border-stone-200 text-stone-700'
+                        }`}
+                      >
+                        🏦 Transferencia
+                        <span className="block text-[10px] font-normal text-stone-500">
+                          Nequi / Bancolombia / Davivienda
+                        </span>
+                      </button>
+                    )}
+                    {cfg.enableAirtm && (
+                      <button
+                        type="button"
+                        onClick={() => setPayChoice('airtm')}
+                        className={`rounded-xl border p-2.5 text-left font-bold transition ${
+                          payChoice === 'airtm'
+                            ? 'border-orange-500 bg-orange-50 text-orange-800 ring-1 ring-orange-500'
+                            : 'border-stone-200 text-stone-700'
+                        }`}
+                      >
+                        🌐 Airtm
+                        <span className="block text-[10px] font-normal text-stone-500">
+                          Pago digital directo
+                        </span>
+                      </button>
+                    )}
+                    {cfg.enableWhatsapp && (
+                      <button
+                        type="button"
+                        onClick={() => setPayChoice('whatsapp')}
+                        className={`rounded-xl border p-2.5 text-left font-bold transition ${
+                          payChoice === 'whatsapp'
+                            ? 'border-emerald-500 bg-emerald-50 text-emerald-800 ring-1 ring-emerald-500'
+                            : 'border-stone-200 text-stone-700'
+                        }`}
+                      >
+                        💬 WhatsApp
+                        <span className="block text-[10px] font-normal text-stone-500">
+                          Asesoría primero
+                        </span>
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {leadError && (
@@ -800,13 +994,12 @@ export function LandingPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-xl bg-orange-600 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-orange-700 disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 py-3.5 text-sm font-extrabold text-white shadow-sm hover:bg-stone-800 disabled:opacity-60"
                 >
+                  <Smartphone className="h-4 w-4" />
                   {submitting
-                    ? 'Enviando...'
-                    : modalMode === 'buy'
-                      ? `Continuar a activación (${formatCOP(price)}/mes)`
-                      : 'Enviar y hablar por WhatsApp'}
+                    ? 'Procesando...'
+                    : `Continuar (${formatCOP(price)}/mes)`}
                 </button>
               </form>
             )}

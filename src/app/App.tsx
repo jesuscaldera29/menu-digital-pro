@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { EpicLoader } from './components/EpicLoader';
 import { apiFetch } from './lib/api';
 import { DownloadAppPage } from './pages/DownloadAppPage';
 import { LandingPage } from './pages/LandingPage';
@@ -36,11 +37,7 @@ function RootPage() {
 
   if (isNative) return <Navigate to="/login" replace />;
   if (mode === 'loading') {
-    return (
-      <div className="flex min-h-screen items-center justify-center bg-stone-50">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-orange-500 border-t-transparent" />
-      </div>
-    );
+    return <EpicLoader variant="splash" title="Iniciando Menú Digital..." subtitle="Cargando experiencia en vivo" />;
   }
   return mode === 'custom' ? <MenuPage /> : <LandingPage />;
 }

@@ -1,6 +1,7 @@
 import { Check, Copy, ExternalLink, Printer, QrCode, ShoppingBag, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { EpicLoader } from '../../components/EpicLoader';
 import { apiFetch } from '../../lib/api';
 import { formatCOP, formatDateTime } from '../../lib/format';
 
@@ -41,7 +42,13 @@ export function AdminHomePage() {
   }, []);
 
   if (!data) {
-    return <div className="p-8 text-center text-sm text-stone-500">Cargando resumen...</div>;
+    return (
+      <EpicLoader
+        variant="panel"
+        title="Cargando resumen del negocio..."
+        subtitle="Calculando ventas, pedidos y QRs"
+      />
+    );
   }
 
   const publicUrl = data.tenant?.customDomain

@@ -579,6 +579,21 @@ publicRoutes.get('/platform', async (c) => {
     if (byDomain) isCustomDomain = true;
   }
 
+  const defaultLanding = {
+    heroBadge: 'Menú Digital Administrable • 0% comisiones por pedido',
+    heroTitle: 'Tu Menú Digital 100% Administrable: Mesas QR, Cocina por Voz y Domicilios en vivo',
+    heroSubtitle:
+      'Cambia precios, platos, horarios y promociones desde tu celular en segundos. Sin regalar el 25% de tus ventas a apps externas.',
+    heroCtaText: 'Activar mi Menú Digital',
+    wompiUrl: '',
+    airtmInfo: '',
+    transferBankInfo: 'Nequi / Bancolombia / Davivienda',
+    enableWompi: true,
+    enableAirtm: true,
+    enableTransfer: true,
+    enableWhatsapp: true,
+  };
+
   const defaults = {
     appName: 'Menú Digital Pro',
     logoUrl: null as string | null,
@@ -589,6 +604,7 @@ publicRoutes.get('/platform', async (c) => {
     tiktokPixelId: '',
     paymentLinkUrl: '',
     monthlyPriceCop: 99000,
+    landingConfig: defaultLanding,
     isCustomDomain,
   };
   try {
@@ -606,6 +622,7 @@ publicRoutes.get('/platform', async (c) => {
           tiktokPixelId: parsed.tiktokPixelId?.trim() || '',
           paymentLinkUrl: parsed.paymentLinkUrl?.trim() || '',
           monthlyPriceCop: Number(parsed.monthlyPriceCop) || 99000,
+          landingConfig: { ...defaultLanding, ...(parsed.landingConfig || {}) },
           isCustomDomain,
         },
         200,
