@@ -403,7 +403,7 @@ export function AdminQrDesignerPage() {
       {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-200/80">
         <div className="flex items-center gap-3">
-          <BackButton fallbackTo="/admin/resumen" />
+          <BackButton fallbackTo="/admin/ajustes" />
           <div>
             <h1 className="flex items-center gap-2 text-base font-black text-stone-900 sm:text-lg">
               <Sparkles className="h-4 w-4 text-orange-600" /> Diseñador de Tarjetas QR

@@ -201,7 +201,7 @@ export function AdminLayout() {
               }`
             }
           >
-            <LayoutDashboard className="h-4 w-4" /> Resumen & QR
+            <LayoutDashboard className="h-4 w-4" /> Resumen
           </NavLink>
           <NavLink
             to="/admin/pedidos"

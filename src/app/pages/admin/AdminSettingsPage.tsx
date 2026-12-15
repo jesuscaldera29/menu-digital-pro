@@ -1,9 +1,14 @@
 import {
+  Check,
   Clock,
+  Copy,
   CreditCard,
-  Home,
+  ExternalLink,
   Plus,
+  Printer,
+  QrCode,
   Save,
+  Sparkles,
   Store,
   Tag,
   Trash2,
@@ -12,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { apiFetch } from '../../lib/api';
 import { formatCOP } from '../../lib/format';
 import type { PaymentMethod, WelcomeHubConfig } from '../../types';
@@ -75,7 +81,7 @@ const TABS: Array<{ id: SettingsTab; label: string; icon: typeof Store }> = [
   { id: 'negocio', label: 'Negocio y Marca', icon: Store },
   { id: 'pagos', label: 'Domicilio y Pagos', icon: Truck },
   { id: 'horarios', label: 'Horarios', icon: Clock },
-  { id: 'qr', label: 'Pantalla QR', icon: Home },
+  { id: 'qr', label: 'Código QR y Enlace', icon: QrCode },
   { id: 'cupones', label: 'Cupones', icon: Tag },
 ];
 
@@ -95,6 +101,9 @@ export function AdminSettingsPage() {
     tableCount: 10,
     isManuallyClosed: false,
   });
+  const [customDomain, setCustomDomain] = useState<string | null>(null);
+  const [qrTable, setQrTable] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
   const [days, setDays] = useState(DEFAULT_DAYS);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([
     { id: 'cash', label: 'Efectivo', type: 'cash', details: '', active: true },
@@ -139,6 +148,7 @@ export function AdminSettingsPage() {
         // ignore
       }
 
+      setCustomDomain(t.customDomain ? String(t.customDomain) : null);
       setForm({
         name: String(t.name || ''),
         slug: String(t.slug || ''),
@@ -635,9 +645,111 @@ export function AdminSettingsPage() {
             </section>
           )}
 
-          {/* TAB 4: PANTALLA QR */}
-          {activeTab === 'qr' && (
-            <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
+          {/* TAB 4: CÓDIGO QR, ENLACE Y PANTALLA DE BIENVENIDA */}
+          {activeTab === 'qr' && (() => {
+            const publicUrl = customDomain
+              ? `https://${customDomain}`
+              : `${window.location.origin}/${form.slug || 'demo'}`;
+            const qrTargetUrl = qrTable
+              ? `${publicUrl}?mesa=${encodeURIComponent(qrTable)}`
+              : publicUrl;
+            const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(
+              qrTargetUrl,
+            )}`;
+
+            return (
+              <div className="space-y-4">
+                <section className="grid grid-cols-1 gap-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100 md:grid-cols-2">
+                  <div className="flex flex-col justify-between space-y-3">
+                    <div>
+                      <h3 className="text-sm font-extrabold text-stone-900">
+                        🔗 Comparte tu Menú Digital
+                      </h3>
+                      <p className="mt-1 text-xs text-stone-500">
+                        Pega este enlace en tu biografía de Instagram, estados de WhatsApp o redes sociales.
+                      </p>
+                      <div className="mt-3 flex items-center gap-2 rounded-xl bg-stone-50 p-2.5 ring-1 ring-stone-200">
+                        <input
+                          type="text"
+                          readOnly
+                          value={publicUrl}
+                          className="flex-1 bg-transparent text-xs font-semibold text-stone-700 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            navigator.clipboard?.writeText(publicUrl).then(() => {
+                              setCopiedLink(true);
+                              setTimeout(() => setCopiedLink(false), 2000);
+                            });
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3 py-1.5 text-xs font-bold text-white"
+                        >
+                          {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedLink ? 'Copiado' : 'Copiar'}
+                        </button>
+                        <a
+                          href={publicUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="rounded-lg bg-orange-50 p-1.5 text-orange-600 hover:bg-orange-100"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                        </a>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-orange-200 bg-orange-50/70 p-3.5">
+                      <p className="text-xs font-extrabold text-orange-900">
+                        ✨ Tarjetas QR Personalizables para Mesas
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-orange-800/90">
+                        Diseña tarjetas profesionales con tu logo, colores y descarga en PNG, PDF o ZIP para todas tus mesas.
+                      </p>
+                      <Link
+                        to="/admin/qr"
+                        className="mt-2.5 inline-flex min-h-[42px] items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-extrabold text-white shadow-xs transition hover:bg-orange-700"
+                      >
+                        <Sparkles className="h-3.5 w-3.5" /> Diseñar tarjeta QR
+                      </Link>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-center justify-center rounded-xl bg-stone-50 p-4 text-center ring-1 ring-stone-200/80">
+                    <p className="flex items-center gap-1.5 text-sm font-extrabold text-stone-900">
+                      <QrCode className="h-4 w-4 text-orange-600" />{' '}
+                      {qrTable ? `QR Mesa ${qrTable}` : 'Código QR del Menú'}
+                    </p>
+                    <select
+                      value={qrTable}
+                      onChange={(e) => setQrTable(e.target.value)}
+                      className="mt-2 w-full max-w-xs rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-semibold"
+                    >
+                      <option value="">QR General (Sin mesa)</option>
+                      {Array.from({ length: Math.max(1, Number(form.tableCount) || 10) }, (_, i) => i + 1).map((n) => (
+                        <option key={n} value={String(n)}>
+                          Mesa {n}
+                        </option>
+                      ))}
+                    </select>
+                    <img
+                      src={qrImageUrl}
+                      alt="QR del Menú"
+                      className="mt-3 h-36 w-36 rounded-xl border border-stone-200 bg-white p-1.5"
+                    />
+                    <a
+                      href={qrImageUrl}
+                      download={`qr-${form.slug || 'menu'}${qrTable ? `-mesa-${qrTable}` : ''}.png`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-white px-3.5 py-1.5 text-xs font-bold text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100"
+                    >
+                      <Printer className="h-3.5 w-3.5" /> Descargar QR simple
+                    </a>
+                  </div>
+                </section>
+
+                <section className="space-y-4 rounded-2xl bg-white p-5 shadow-xs ring-1 ring-stone-100">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold text-stone-900">
@@ -737,7 +849,9 @@ export function AdminSettingsPage() {
                 />
               </div>
             </section>
-          )}
+              </div>
+            );
+          })()}
 
           {/* Barra guardar siempre visible */}
           <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-white p-4 shadow-xs ring-1 ring-stone-100">
