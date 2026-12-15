@@ -96,6 +96,15 @@ const ALLOWED_STATUS_TRANSITIONS: Record<string, string[]> = {
   cancelado: [],
 };
 
+function getColombiaDateOffset(timezone = 'America/Bogota', offsetDays = 0): string {
+  const target = new Date(Date.now() + offsetDays * 86400_000);
+  try {
+    return new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(target);
+  } catch {
+    return target.toISOString().slice(0, 10);
+  }
+}
+
 // --- RESUMEN / KPIs ---
 adminRoutes.get('/stats', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
@@ -112,15 +121,90 @@ adminRoutes.get('/stats', requireAdmin, async (c) => {
 
   const tz = tenant?.timezone || 'America/Bogota';
   const todayPrefix = getColombiaDatePrefix(tz);
+  const yesterdayPrefix = getColombiaDateOffset(tz, -1);
+
   const validOrders = allOrders.filter((o) => o.status !== 'cancelado');
   const todayOrders = validOrders.filter((o) => formatDateInTz(o.createdAt, tz) === todayPrefix);
+  const yesterdayOrders = validOrders.filter((o) => formatDateInTz(o.createdAt, tz) === yesterdayPrefix);
   const pendingOrders = allOrders.filter((o) =>
     ['recibido', 'en_preparacion', 'en_camino'].includes(o.status),
   );
 
   const salesToday = todayOrders.reduce((acc, o) => acc + o.total, 0);
+  const salesYesterday = yesterdayOrders.reduce((acc, o) => acc + o.total, 0);
+  const salesDeltaPercent =
+    salesYesterday > 0 ? Math.round(((salesToday - salesYesterday) / salesYesterday) * 100) : null;
+
   const totalRevenue = validOrders.reduce((acc, o) => acc + o.total, 0);
   const avgTicket = validOrders.length ? Math.round(totalRevenue / validOrders.length) : 0;
+
+  const summarizeChannels = (list: typeof validOrders) => {
+    const res = {
+      table: { count: 0, revenue: 0 },
+      delivery: { count: 0, revenue: 0 },
+      pickup: { count: 0, revenue: 0 },
+    };
+    for (const o of list) {
+      const key =
+        o.deliveryType === 'table'
+          ? 'table'
+          : o.deliveryType === 'delivery'
+            ? 'delivery'
+            : 'pickup';
+      res[key].count += 1;
+      res[key].revenue += o.total;
+    }
+    return res;
+  };
+
+  const paymentsToday = { cash: 0, transfer: 0, pending: 0 };
+  for (const o of todayOrders) {
+    if (o.paymentStatus !== 'paid') {
+      paymentsToday.pending += o.total;
+    } else {
+      const m = (o.paymentMethod || '').toLowerCase();
+      if (m.includes('efectivo') || m.includes('cash')) paymentsToday.cash += o.total;
+      else paymentsToday.transfer += o.total;
+    }
+  }
+
+  const last7Days = Array.from({ length: 7 }, (_, i) => {
+    const offset = i - 6;
+    const prefix = getColombiaDateOffset(tz, offset);
+    const dayOrders = validOrders.filter((o) => formatDateInTz(o.createdAt, tz) === prefix);
+    const d = new Date(`${prefix}T12:00:00Z`);
+    const label = new Intl.DateTimeFormat('es-CO', { weekday: 'short', timeZone: 'UTC' })
+      .format(d)
+      .replace('.', '');
+    return {
+      date: prefix,
+      label: offset === 0 ? 'Hoy' : label,
+      orders: dayOrders.length,
+      revenue: dayOrders.reduce((acc, o) => acc + o.total, 0),
+    };
+  });
+
+  const validIds = validOrders.map((o) => o.id);
+  const allItems = validIds.length
+    ? await db.select().from(orderItems).where(inArray(orderItems.orderId, validIds)).all()
+    : [];
+  const productMap = new Map<string, { name: string; quantity: number; revenue: number }>();
+  for (const it of allItems) {
+    const key = it.productName.trim();
+    const prev = productMap.get(key) || { name: key, quantity: 0, revenue: 0 };
+    prev.quantity += it.quantity;
+    prev.revenue += it.lineTotal;
+    productMap.set(key, prev);
+  }
+  const topProducts = Array.from(productMap.values())
+    .sort((a, b) => b.quantity - a.quantity || b.revenue - a.revenue)
+    .slice(0, 5);
+
+  const pendingAlerts = await db
+    .select({ id: tableAlerts.id })
+    .from(tableAlerts)
+    .where(and(eq(tableAlerts.tenantId, tenantId), eq(tableAlerts.status, 'pending')))
+    .all();
 
   return c.json({
     tenant: tenant
@@ -129,21 +213,30 @@ adminRoutes.get('/stats', requireAdmin, async (c) => {
           slug: tenant.slug,
           name: tenant.name,
           customDomain: tenant.customDomain,
+          tableCount: tenant.tableCount || 10,
         }
       : null,
     stats: {
       ordersToday: todayOrders.length,
       salesToday,
+      salesYesterday,
+      salesDeltaPercent,
       pendingCount: pendingOrders.length,
+      pendingAlertsCount: pendingAlerts.length,
       avgTicket,
       totalOrders: validOrders.length,
       totalRevenue,
+      channelsToday: summarizeChannels(todayOrders),
+      channelsTotal: summarizeChannels(validOrders),
+      paymentsToday,
+      last7Days,
+      topProducts,
     },
     recentOrders: allOrders.slice(0, 5),
   });
 });
 
-// --- DIRECTORIO DE CLIENTES ---
+// --- DIRECTORIO DE CLIENTES (CRM CLASIFICADO) ---
 adminRoutes.get('/customers', requireAdmin, async (c) => {
   const tenantId = getEffectiveTenantId(c);
   if (!tenantId) return c.json({ error: 'Tenant requerido' }, 400);
@@ -165,30 +258,104 @@ adminRoutes.get('/customers', requireAdmin, async (c) => {
       totalSpent: number;
       lastOrderAt: string;
       lastAddress: string;
+      channels: Record<string, number>;
     }
+  >();
+
+  const tableMap = new Map<
+    string,
+    { tableNumber: string; ordersCount: number; totalSpent: number; lastOrderAt: string }
   >();
 
   for (const o of allOrders) {
     if (o.status === 'cancelado') continue;
-    const key = o.customerPhone.replace(/[^\d]/g, '') || o.customerPhone;
-    const prev = map.get(key);
+    const cleanPhone = (o.customerPhone || '').replace(/[^\d]/g, '');
+
+    if (cleanPhone.length < 7) {
+      const tKey = o.tableNumber?.trim() || (o.deliveryType === 'table' ? 'Mesa' : 'Mostrador');
+      const tPrev = tableMap.get(tKey);
+      if (!tPrev) {
+        tableMap.set(tKey, {
+          tableNumber: tKey,
+          ordersCount: 1,
+          totalSpent: o.total,
+          lastOrderAt: o.createdAt,
+        });
+      } else {
+        tPrev.ordersCount += 1;
+        tPrev.totalSpent += o.total;
+      }
+      continue;
+    }
+
+    const prev = map.get(cleanPhone);
     if (!prev) {
-      map.set(key, {
+      map.set(cleanPhone, {
         phone: o.customerPhone,
         name: o.customerName,
         ordersCount: 1,
         totalSpent: o.total,
         lastOrderAt: o.createdAt,
         lastAddress: o.deliveryAddress || '',
+        channels: { [o.deliveryType]: 1 },
       });
     } else {
       prev.ordersCount += 1;
       prev.totalSpent += o.total;
+      prev.channels[o.deliveryType] = (prev.channels[o.deliveryType] || 0) + 1;
+      if (!prev.lastAddress && o.deliveryAddress) prev.lastAddress = o.deliveryAddress;
     }
   }
 
-  const customers = Array.from(map.values()).sort((a, b) => b.totalSpent - a.totalSpent);
-  return c.json({ customers });
+  const nowMs = Date.now();
+  const customers = Array.from(map.values())
+    .map((cItem) => {
+      const normalized = cItem.lastOrderAt.includes('T')
+        ? cItem.lastOrderAt
+        : `${cItem.lastOrderAt.replace(' ', 'T')}Z`;
+      const lastMs = new Date(normalized).getTime();
+      const daysSinceLastOrder = Number.isNaN(lastMs)
+        ? 0
+        : Math.max(0, Math.floor((nowMs - lastMs) / 86400_000));
+      const segment: 'vip' | 'frequent' | 'new' | 'inactive' =
+        cItem.ordersCount >= 5 || cItem.totalSpent >= 150000
+          ? 'vip'
+          : daysSinceLastOrder >= 15
+            ? 'inactive'
+            : cItem.ordersCount >= 2
+              ? 'frequent'
+              : 'new';
+      const preferredChannel =
+        Object.entries(cItem.channels).sort((a, b) => b[1] - a[1])[0]?.[0] || 'delivery';
+
+      return {
+        phone: cItem.phone,
+        name: cItem.name,
+        ordersCount: cItem.ordersCount,
+        totalSpent: cItem.totalSpent,
+        avgTicket: Math.round(cItem.totalSpent / cItem.ordersCount),
+        lastOrderAt: cItem.lastOrderAt,
+        lastAddress: cItem.lastAddress,
+        daysSinceLastOrder,
+        preferredChannel,
+        segment,
+      };
+    })
+    .sort((a, b) => b.totalSpent - a.totalSpent);
+
+  const tableStats = Array.from(tableMap.values()).sort((a, b) => b.totalSpent - a.totalSpent);
+
+  return c.json({
+    customers,
+    tableStats,
+    summary: {
+      totalCustomers: customers.length,
+      vipCount: customers.filter((x) => x.segment === 'vip').length,
+      frequentCount: customers.filter((x) => x.segment === 'frequent').length,
+      newCount: customers.filter((x) => x.segment === 'new').length,
+      inactiveCount: customers.filter((x) => x.segment === 'inactive').length,
+    },
+  });
 });
 
 // --- IMPORTAR PRODUCTOS CSV ---
