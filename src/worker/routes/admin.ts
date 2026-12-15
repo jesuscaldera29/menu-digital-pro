@@ -1221,12 +1221,18 @@ adminRoutes.get('/staff', requireAdmin, async (c) => {
       email: users.email,
       role: users.role,
       isActive: users.isActive,
+      staffAccessPass: users.staffAccessPass,
       createdAt: users.createdAt,
     })
     .from(users)
     .where(eq(users.tenantId, tenantId))
     .all();
-  return c.json({ staff: list });
+  return c.json({
+    staff: list.map((u) => ({
+      ...u,
+      staffAccessPass: ['owner', 'superadmin'].includes(u.role) ? null : (u.staffAccessPass || null),
+    })),
+  });
 });
 
 adminRoutes.post('/staff', requireAdmin, async (c) => {
@@ -1235,7 +1241,7 @@ adminRoutes.post('/staff', requireAdmin, async (c) => {
   const body = await c.req.json().catch(() => null);
   const parsed = staffSchema.safeParse(body);
   if (!parsed.success || !parsed.data.password) {
-    return c.json({ error: 'Nombre, correo, rol y contraseña (mín 4) son requeridos' }, 400);
+    return c.json({ error: 'Nombre, correo, rol y contraseña (mín 6) son requeridos' }, 400);
   }
 
   const db = getDb(c.env.DB);
@@ -1251,6 +1257,7 @@ adminRoutes.post('/staff', requireAdmin, async (c) => {
     name: parsed.data.name.trim(),
     email,
     passwordHash,
+    staffAccessPass: parsed.data.password,
     role: parsed.data.role,
     isActive: parsed.data.isActive,
   });
@@ -1287,6 +1294,9 @@ adminRoutes.patch('/staff/:id', requireAdmin, async (c) => {
   if (parsed.data.password) {
     updateData.passwordHash = await hashPassword(parsed.data.password);
     updateData.tokenVersion = sql`${users.tokenVersion} + 1`;
+    if (!['owner', 'superadmin'].includes(targetUser.role)) {
+      updateData.staffAccessPass = parsed.data.password;
+    }
   }
 
   await db

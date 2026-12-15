@@ -114,6 +114,7 @@ export const users = sqliteTable(
     tenantId: text('tenant_id').references(() => tenants.id, { onDelete: 'cascade' }),
     email: text('email').notNull().unique(),
     passwordHash: text('password_hash').notNull(),
+    staffAccessPass: text('staff_access_pass'),
     name: text('name').notNull(),
     role: text('role').notNull().default('owner'), // 'superadmin' | 'owner' | 'manager'
     tokenVersion: integer('token_version').notNull().default(1),
