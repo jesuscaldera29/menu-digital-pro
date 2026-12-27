@@ -23,6 +23,7 @@ import { DriverPage } from './pages/staff/DriverPage';
 import { KitchenPage } from './pages/staff/KitchenPage';
 import { WaiterPage } from './pages/staff/WaiterPage';
 import { SuperadminPage } from './pages/superadmin/SuperadminPage';
+import { AdminProspectsPage } from './pages/admin/AdminProspectsPage';
 
 function RootPage() {
   const isNative = Capacitor.isNativePlatform();
@@ -66,6 +67,7 @@ export function App() {
           <Route path="notificaciones" element={<AdminNotificationsPage />} />
           <Route path="qr" element={<AdminQrDesignerPage />} />
           <Route path="ajustes" element={<AdminSettingsPage />} />
+          <Route path="prospectos" element={<AdminProspectsPage />} />
         </Route>
 
         <Route path="/cocina" element={<KitchenPage />} />

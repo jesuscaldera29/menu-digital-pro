@@ -43,6 +43,13 @@
       "when": 1797281006334,
       "tag": "0005_kind_scorpion",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798320000000,
+      "tag": "0006_commercial_prospects",
+      "breakpoints": true
     }
   ]
 }

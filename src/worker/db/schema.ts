@@ -379,6 +379,55 @@ export const tableAlerts = sqliteTable(
   (table) => [index('idx_table_alerts_tenant_status').on(table.tenantId, table.status)],
 );
 
+
+export const prospects = sqliteTable(
+  'prospects',
+  {
+    id: text('id').primaryKey(),
+    businessName: text('business_name').notNull(),
+    category: text('category').notNull().default('Comidas rápidas'),
+    city: text('city').notNull().default('Montería'),
+    address: text('address').default(''),
+    phone: text('phone').default(''),
+    whatsappStatus: text('whatsapp_status').notNull().default('no_visible'),
+    email: text('email').default(''),
+    website: text('website').default(''),
+    instagramUrl: text('instagram_url').default(''),
+    facebookUrl: text('facebook_url').default(''),
+    contactUrl: text('contact_url').default(''),
+    sourceUrl: text('source_url').notNull().default(''),
+    menuUrl: text('menu_url').default(''),
+    opportunity: text('opportunity').default(''),
+    status: text('status').notNull().default('nuevo'),
+    draftSubject: text('draft_subject').default(''),
+    draftBody: text('draft_body').default(''),
+    approvedAt: text('approved_at'),
+    contactedAt: text('contacted_at'),
+    doNotContact: integer('do_not_contact', { mode: 'boolean' }).notNull().default(false),
+    createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+    updatedAt: text('updated_at').notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [
+    index('idx_prospects_city_status').on(table.city, table.status),
+    index('idx_prospects_business').on(table.businessName),
+    index('idx_prospects_created').on(table.createdAt),
+  ],
+);
+
+export const prospectActivities = sqliteTable(
+  'prospect_activities',
+  {
+    id: text('id').primaryKey(),
+    prospectId: text('prospect_id').notNull().references(() => prospects.id, { onDelete: 'cascade' }),
+    action: text('action').notNull(),
+    channel: text('channel').default(''),
+    note: text('note').default(''),
+    message: text('message').default(''),
+    createdAt: text('created_at').notNull().default(sql`(datetime('now'))`),
+  },
+  (table) => [index('idx_prospect_activities_prospect').on(table.prospectId, table.createdAt)],
+);
+
 export const leads = sqliteTable(
   'leads',
   {

@@ -10,6 +10,7 @@ import { authRoutes } from './routes/auth';
 import { publicRoutes } from './routes/public';
 import { dispatchPushList, pushRoutes } from './routes/push';
 import { superadminRoutes } from './routes/superadmin';
+import { prospectRoutes } from './routes/prospects';
 import type { Env } from './types';
 
 const app = new Hono<{ Bindings: Env }>();
@@ -67,6 +68,7 @@ app.route('/api/auth', authRoutes);
 app.route('/api/public', publicRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/superadmin', superadminRoutes);
+app.route('/api/superadmin/prospects', prospectRoutes);
 app.route('/api/push', pushRoutes);
 
 // Servir archivos permitidos desde Cloudflare R2 (bloqueando .json y claves no autorizadas)

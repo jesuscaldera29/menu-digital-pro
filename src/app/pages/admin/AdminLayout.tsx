@@ -233,6 +233,18 @@ export function AdminLayout() {
           >
             <Users className="h-4 w-4" /> Clientes
           </NavLink>
+          {user?.role === 'superadmin' && (
+            <NavLink
+              to="/admin/prospectos"
+              className={({ isActive }) =>
+                `flex items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition ${
+                  isActive ? 'bg-orange-50 text-orange-700' : 'text-stone-600 hover:bg-stone-100'
+                }`
+              }
+            >
+              <Users className="h-4 w-4" /> Agente comercial
+            </NavLink>
+          )}
           <NavLink
             to="/admin/personal"
             className={({ isActive }) =>
@@ -374,6 +386,7 @@ export function AdminLayout() {
                     { to: '/admin/pedidos', icon: ClipboardList, label: 'Pedidos' },
                     { to: '/admin/catalogo', icon: UtensilsCrossed, label: 'Catálogo' },
                     { to: '/admin/clientes', icon: Users, label: 'Clientes' },
+                    ...(user?.role === 'superadmin' ? [{ to: '/admin/prospectos', icon: Users, label: 'Agente comercial' }] : []),
                     { to: '/admin/personal', icon: ShieldCheck, label: 'Personal y Roles' },
                     { to: '/admin/notificaciones', icon: Bell, label: 'Notificaciones Push' },
                     { to: '/admin/ajustes', icon: Settings, label: 'Ajustes del Negocio' },
